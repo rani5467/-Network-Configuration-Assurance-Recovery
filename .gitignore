@@ -1,0 +1,68 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and credentials
+.env
+.env.*
+*.secret
+*.credential
+*.credentials
+*.pem
+*.key
+*.p12
+*.pfx
+known_hosts
+router.db
+*.pcap
+
+# Local application configuration
+.config/
+instance/
+
+# Network configuration and evidence
+audit/input/
+audit/evidence/
+audit/reports/
+batfish/snapshots/
+configs/live/
+recovery/*.cfg
+recovery/*.diff
+
+# Generated reports
+reports/
+validation/reports/
+
+# Backups and temporary files
+*.backup*
+*.tmp
+*.bak
+*~
+
+# Logs
+logs/
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Historical source backups
+*-backup
+*-backup.*
+*.backup
+*.backup.*
+*.old
+*.orig
+*.swp
+
+# Runtime data
+logs/
+/intent/network_intent.json

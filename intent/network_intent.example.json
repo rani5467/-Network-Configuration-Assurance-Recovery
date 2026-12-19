@@ -1,0 +1,319 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "NCA-R",
+    "name": "Network Configuration Assurance and Recovery",
+    "environment": "GNS3_LAB",
+    "architecture": "MULTI_VENDOR",
+    "initial_vendor": "Cisco",
+    "last_verified": "2026-12-18"
+  },
+  "devices": [
+    {
+      "id": "R1",
+      "vendor": "Cisco",
+      "platform": "IOSv",
+      "role": "ROUTER",
+      "management_ip": "192.0.2.1",
+      "management_interface": "GigabitEthernet0/1.99",
+      "services": [
+        "INTER_VLAN_ROUTING",
+        "DHCP",
+        "SSH"
+      ],
+      "baseline_commit": "36d31a2"
+    },
+    {
+      "id": "SW1",
+      "vendor": "Cisco",
+      "platform": "IOSvL2",
+      "role": "DISTRIBUTION_SWITCH",
+      "management_ip": "192.0.2.11",
+      "management_interface": "Vlan99",
+      "stp": {
+        "protocol": "IEEE",
+        "root_priority": 4096
+      },
+      "baseline_commit": "0ebc98e"
+    },
+    {
+      "id": "SW2",
+      "vendor": "Cisco",
+      "platform": "IOSvL2",
+      "role": "ACCESS_SWITCH",
+      "management_ip": "192.0.2.12",
+      "management_interface": "Vlan99",
+      "stp": {
+        "protocol": "IEEE",
+        "root_priority": 8192
+      },
+      "baseline_commit": "7056237"
+    }
+  ],
+  "management_server": {
+    "id": "SRV",
+    "os": "Debian GNU/Linux 12",
+    "management_ip": "192.0.2.10",
+    "interface": "ens33",
+    "role": "NCA-R_AND_OXIDIZED_SERVER"
+  },
+  "vlans": [
+    {
+      "id": 10,
+      "name": "ADMINISTRATION",
+      "network": "198.51.100.0/24",
+      "gateway": "198.51.100.1",
+      "dhcp": {
+        "enabled": true,
+        "pool": "VLAN10_ADMINISTRATION",
+        "usable_range": {
+          "start": "198.51.100.100",
+          "end": "198.51.100.199"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "name": "TECHNICAL",
+      "network": "203.0.113.0/24",
+      "gateway": "203.0.113.1",
+      "dhcp": {
+        "enabled": true,
+        "pool": "VLAN20_TECHNICAL",
+        "usable_range": {
+          "start": "203.0.113.100",
+          "end": "203.0.113.199"
+        }
+      }
+    },
+    {
+      "id": 99,
+      "name": "MANAGEMENT",
+      "network": "192.0.2.0/24",
+      "gateway": "192.0.2.1",
+      "dhcp": {
+        "enabled": false
+      }
+    },
+    {
+      "id": 999,
+      "name": "NATIVE-BLACKHOLE",
+      "purpose": "UNUSED_NATIVE_VLAN",
+      "ip_addressing": null,
+      "dhcp": {
+        "enabled": false
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "device": "R1",
+      "name": "GigabitEthernet0/1",
+      "role": "DOT1Q_ROUTED_PARENT",
+      "expected_state": "UP"
+    },
+    {
+      "device": "R1",
+      "name": "GigabitEthernet0/1.10",
+      "role": "VLAN_GATEWAY",
+      "vlan": 10,
+      "encapsulation": "DOT1Q",
+      "ip_address": "198.51.100.1/24",
+      "expected_state": "UP"
+    },
+    {
+      "device": "R1",
+      "name": "GigabitEthernet0/1.20",
+      "role": "VLAN_GATEWAY",
+      "vlan": 20,
+      "encapsulation": "DOT1Q",
+      "ip_address": "203.0.113.1/24",
+      "expected_state": "UP"
+    },
+    {
+      "device": "R1",
+      "name": "GigabitEthernet0/1.99",
+      "role": "MANAGEMENT_GATEWAY",
+      "vlan": 99,
+      "encapsulation": "DOT1Q",
+      "ip_address": "192.0.2.1/24",
+      "expected_state": "UP"
+    },
+    {
+      "device": "R1",
+      "name": "GigabitEthernet0/1.999",
+      "role": "NATIVE_VLAN",
+      "vlan": 999,
+      "encapsulation": "DOT1Q_NATIVE",
+      "ip_address": null,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW1",
+      "name": "GigabitEthernet0/0",
+      "role": "INTER_SWITCH_TRUNK",
+      "mode": "TRUNK",
+      "encapsulation": "DOT1Q",
+      "native_vlan": 999,
+      "allowed_vlans": [
+        10,
+        20,
+        99,
+        999
+      ],
+      "dtp": false,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW1",
+      "name": "GigabitEthernet1/0",
+      "role": "ROUTER_TRUNK",
+      "mode": "TRUNK",
+      "encapsulation": "DOT1Q",
+      "native_vlan": 999,
+      "allowed_vlans": [
+        10,
+        20,
+        99,
+        999
+      ],
+      "dtp": false,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW1",
+      "name": "GigabitEthernet0/1",
+      "role": "ACCESS_PORT",
+      "mode": "ACCESS",
+      "access_vlan": 10,
+      "portfast": true,
+      "bpduguard": true,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW1",
+      "name": "GigabitEthernet0/2",
+      "role": "ACCESS_PORT",
+      "mode": "ACCESS",
+      "access_vlan": 20,
+      "portfast": true,
+      "bpduguard": true,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW1",
+      "name": "GigabitEthernet0/3",
+      "role": "MANAGEMENT_SERVER_PORT",
+      "mode": "ACCESS",
+      "access_vlan": 99,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW2",
+      "name": "GigabitEthernet0/0",
+      "role": "INTER_SWITCH_TRUNK",
+      "mode": "TRUNK",
+      "encapsulation": "DOT1Q",
+      "native_vlan": 999,
+      "allowed_vlans": [
+        10,
+        20,
+        99,
+        999
+      ],
+      "dtp": false,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW2",
+      "name": "GigabitEthernet0/1",
+      "role": "ACCESS_PORT",
+      "mode": "ACCESS",
+      "access_vlan": 10,
+      "portfast": true,
+      "bpduguard": true,
+      "expected_state": "UP"
+    },
+    {
+      "device": "SW2",
+      "name": "GigabitEthernet0/2",
+      "role": "ACCESS_PORT",
+      "mode": "ACCESS",
+      "access_vlan": 20,
+      "portfast": true,
+      "bpduguard": true,
+      "expected_state": "UP"
+    }
+  ],
+  "links": [
+    {
+      "id": "LINK-001",
+      "endpoint_a": "R1:GigabitEthernet0/1",
+      "endpoint_b": "SW1:GigabitEthernet1/0",
+      "type": "DOT1Q_TRUNK",
+      "vlans": [
+        10,
+        20,
+        99,
+        999
+      ]
+    },
+    {
+      "id": "LINK-002",
+      "endpoint_a": "SW1:GigabitEthernet0/0",
+      "endpoint_b": "SW2:GigabitEthernet0/0",
+      "type": "DOT1Q_TRUNK",
+      "vlans": [
+        10,
+        20,
+        99,
+        999
+      ]
+    },
+    {
+      "id": "LINK-003",
+      "endpoint_a": "SW1:GigabitEthernet0/3",
+      "endpoint_b": "SRV:ens33",
+      "type": "ACCESS",
+      "vlan": 99
+    }
+  ],
+  "policies": {
+    "inter_vlan": {
+      "model": "CONFIGURABLE_DIRECTIONAL",
+      "default_action": null,
+      "rules": [],
+      "relationships": [
+        {
+          "id": "POL-10-20",
+          "source_vlan": 10,
+          "destination_vlan": 20,
+          "status": "NOT_DEFINED"
+        },
+        {
+          "id": "POL-20-10",
+          "source_vlan": 20,
+          "destination_vlan": 10,
+          "status": "NOT_DEFINED"
+        }
+      ]
+    }
+  },
+  "validation": {
+    "initial_rule": "NET-005",
+    "rule_description": "Trunk Allowed VLAN Validation",
+    "scope": [
+      "SW1:GigabitEthernet0/0",
+      "SW1:GigabitEthernet1/0",
+      "SW2:GigabitEthernet0/0"
+    ],
+    "result_states": [
+      "PASS",
+      "FAIL",
+      "MANUAL_REVIEW",
+      "NOT_APPLICABLE",
+      "UNKNOWN",
+      "UNSUPPORTED"
+    ]
+  }
+}

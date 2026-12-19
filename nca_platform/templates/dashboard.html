@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NCA-R | Network Assurance</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}">
+</head>
+<body>
+<div class="app-shell">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">N</div>
+            <div>
+                <strong>NCA-R</strong>
+                <span>NETWORK ASSURANCE</span>
+            </div>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+        <nav>
+            <a class="nav-link active" href="#overview"><span>◈</span> Overview</a>
+            <a class="nav-link" href="#devices"><span>▦</span> Devices</a>
+            <a class="nav-link" href="#assurance"><span>⌁</span> Configuration Audit</a>
+            <a class="nav-link" href="#reports"><span>▤</span> Reports</a>
+        </nav>
+
+        <div class="nav-label secondary-label">MANAGEMENT</div>
+        <nav>
+            <a class="nav-link disabled" href="#backups"><span>◷</span> Backups <small>Later</small></a>
+            <a class="nav-link disabled" href="#recovery"><span>⟳</span> Recovery <small>Later</small></a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="server-indicator"></div>
+            <div>
+                <strong>Local Lab</strong>
+                <span>Debian 12 · NCA-R v0.1</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">NCA-R / WORKSPACE / OVERVIEW</div>
+                <h1>Network Assurance</h1>
+                <p class="page-subtitle">Monitor configuration integrity and network compliance.</p>
+            </div>
+            <div class="topbar-right">
+                <span class="environment-tag"><i></i> LAB ENVIRONMENT</span>
+                <div class="user-avatar">T</div>
+            </div>
+        </header>
+
+        <section id="overview" class="hero">
+            <div class="hero-copy">
+                <span class="eyebrow">CONFIGURATION ASSURANCE</span>
+                <h2>Your network configuration,<br>under control.</h2>
+                <p>
+                    Centralized visibility into saved configurations,
+                    validation results and configuration history.
+                </p>
+                <div class="source-label">
+                    <span class="source-dot"></span>
+                    DATA SOURCE: OXIDIZED GIT
+                </div>
+            </div>
+
+            <div class="hero-score">
+                <div class="score-ring">
+                    <strong>
+                        {% if data.summary.total_checks %}
+                            {{ ((data.summary.counts.PASS / data.summary.total_checks) * 100)|round|int }}%
+                        {% else %}
+                            —
+                        {% endif %}
+                    </strong>
+                    <span>PASS RATE</span>
+                </div>
+                <p>{{ data.summary.counts.PASS }} passing checks</p>
+                <small>Current report scope only</small>
+            </div>
+        </section>
+
+        <section class="metrics-grid">
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-icon blue">▦</span>
+                    <span class="metric-caption">INVENTORY</span>
+                </div>
+                <strong class="metric-value">{{ data.summary.total_devices }}</strong>
+                <span class="metric-description">Registered devices</span>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-icon violet">◈</span>
+                    <span class="metric-caption">AUDIT SCOPE</span>
+                </div>
+                <strong class="metric-value">{{ data.summary.audited_devices }}<small> / {{ data.summary.total_devices }}</small></strong>
+                <span class="metric-description">Devices covered by latest report</span>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-icon green">✓</span>
+                    <span class="metric-caption">VALIDATION</span>
+                </div>
+                <strong class="metric-value">{{ data.summary.total_checks }}</strong>
+                <span class="metric-description">Completed checks</span>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-icon red">!</span>
+                    <span class="metric-caption">FINDINGS</span>
+                </div>
+                <strong class="metric-value">{{ data.summary.counts.FAIL }}</strong>
+                <span class="metric-description">Failed checks in latest report</span>
+            </article>
+        </section>
+
+        <section id="devices" class="section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">NETWORK INFRASTRUCTURE</span>
+                    <h2>Device inventory</h2>
+                </div>
+                <span class="section-count">{{ data.devices|length }} DEVICES</span>
+            </div>
+
+            <div class="device-grid">
+                {% for device in data.devices %}
+                <article class="device-card">
+                    <div class="device-heading">
+                        <div class="device-symbol">
+                            {% if device.role == "ROUTER" %}⌘{% else %}▤{% endif %}
+                        </div>
+                        <div class="device-name">
+                            <strong>{{ device.id }}</strong>
+                            <span>{{ device.role.replace('_', ' ') }}</span>
+                        </div>
+                        {% if device.audit_scope %}
+                            <span class="status-pill success">IN SCOPE</span>
+                        {% else %}
+                            <span class="status-pill neutral">NOT AUDITED</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="device-details">
+                        <div><span>Management IP</span><strong>{{ device.management_ip }}</strong></div>
+                        <div><span>Platform</span><strong>{{ device.platform }}</strong></div>
+                        <div><span>Vendor</span><strong>{{ device.vendor }}</strong></div>
+                    </div>
+
+                    <div class="device-footer">
+                        {% if device.audit_scope %}
+                            <span><b class="green-text">{{ device.audit_pass }}</b> passed</span>
+                            <span><b class="red-text">{{ device.audit_fail }}</b> failed</span>
+                            <span>{{ device.audit_checks }} checks</span>
+                        {% else %}
+                            <span class="muted">No checks in current report scope</span>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section id="assurance" class="section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">CONFIGURATION VALIDATION</span>
+                    <h2>Latest audit results</h2>
+                </div>
+                {% if data.latest_report %}
+                    <span class="section-count">{{ data.latest_report.total_checks }} CHECKS</span>
+                {% endif %}
+            </div>
+
+            <div class="audit-summary">
+                {% for status, count in data.summary.counts.items() %}
+                    {% if count > 0 %}
+                    <div class="audit-stat">
+                        <span class="status-dot {{ status|lower }}"></span>
+                        <strong>{{ count }}</strong>
+                        <span>{{ status.replace('_', ' ') }}</span>
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>RULE</th>
+                            <th>DEVICE / INTERFACE</th>
+                            <th>RESULT</th>
+                            <th>DETAIL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for result in data.results %}
+                        <tr>
+                            <td><span class="rule-id">{{ result.rule }}</span></td>
+                            <td>
+                                <strong>{{ result.device }}</strong>
+                                <small>{{ result.interface }}</small>
+                            </td>
+                            <td>
+                                <span class="status-pill {{ 'success' if result.status == 'PASS' else 'danger' if result.status == 'FAIL' else 'neutral' }}">
+                                    {{ result.status }}
+                                </span>
+                            </td>
+                            <td class="detail-cell">{{ result.detail }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="empty-state">No validation results available.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="reports" class="section report-section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">AUDIT TRACEABILITY</span>
+                    <h2>Latest report</h2>
+                </div>
+                <span class="section-count">GIT-BACKED EVIDENCE</span>
+            </div>
+
+            {% if data.latest_report %}
+            <div class="report-card">
+                <div class="report-icon">▤</div>
+                <div class="report-info">
+                    <strong>{{ data.latest_report.filename }}</strong>
+                    <span>Generated: {{ data.latest_report.generated_at }}</span>
+                    <span>Git revision: {{ data.latest_report.git_revision }}</span>
+                </div>
+                <div class="report-rules">
+                    {% for rule in data.latest_report.rules %}
+                    <span>{{ rule }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state">No validation report has been generated yet.</div>
+            {% endif %}
+        </section>
+
+        <footer class="footer">
+            <span>NCA-R · Network Configuration Assurance &amp; Recovery</span>
+            <span>Prototype v0.1.0 · Local environment</span>
+        </footer>
+    </main>
+</div>
+</body>
+</html>

@@ -27,8 +27,9 @@ function makeStatus(value) {
   const node = makeElement("span", "backup-status", value || "UNKNOWN");
   const normalized = String(value || "").toUpperCase();
 
-  if (normalized === "AVAILABLE") node.classList.add("available");
-  else if (normalized === "MISSING") node.classList.add("missing");
+  if (normalized === "SUCCESS") node.classList.add("available");
+  else if (normalized === "MISSING" || normalized === "FAILED_LAST_ATTEMPT" || normalized === "HISTORY_ERROR") node.classList.add("missing");
+  else if (normalized === "STALE") node.classList.add("missing");
   else node.classList.add("unknown");
 
   return node;
@@ -71,16 +72,16 @@ function renderInventory(data) {
     row.setAttribute("aria-label", `Show backup history for ${device.device_id}`);
 
     row.append(makeElement("td", "device-cell", device.device_id));
-    row.append(makeElement("td", "", device.oxidized_node));
+    row.append(makeElement("td", "", device.inventory_hostname || device.device_id));
     const statusCell = makeElement("td");
     statusCell.append(makeStatus(device.backup_status));
     row.append(statusCell);
     row.append(makeElement("td", "", device.version_count ?? 0));
 
     const latest = device.latest_version;
-    const latestText = latest
-      ? `${formatDate(latest.timestamp)} · ${latest.subject || "Update"}`
-      : "No saved version";
+    const latestText = device.last_change_at
+      ? `${formatDate(device.last_change_at)} · ${latest?.subject || "Configuration changed"}`
+      : latest ? `${formatDate(latest.timestamp)} · ${latest.subject || "Update"}` : "No recorded change";
     row.append(makeElement("td", "latest-change-cell", latestText));
 
     const selectDevice = () => loadDeviceHistory(device.device_id);
@@ -140,7 +141,7 @@ async function loadDeviceHistory(deviceId) {
   $("history-subtitle").textContent = "Loading version history...";
   $("history-count").textContent = "Loading";
   $("history-summary").replaceChildren(
-    makeElement("p", "backup-empty", "Retrieving history from Oxidized Git...")
+    makeElement("p", "backup-empty", "Retrieving local Git configuration history...")
   );
   $("history-list").replaceChildren();
   $("compare-summary").hidden = true;
@@ -163,7 +164,7 @@ async function loadDeviceHistory(deviceId) {
     const history = await response.json();
     selectedHistory = history.versions || [];
 
-    $("history-subtitle").textContent = `Oxidized node: ${history.oxidized_node}`;
+    $("history-subtitle").textContent = `Ansible inventory host: ${history.inventory_hostname}`;
     $("history-count").textContent = `${history.version_count || 0} versions`;
 
     const summary = $("history-summary");
@@ -172,7 +173,10 @@ async function loadDeviceHistory(deviceId) {
     const rows = [
       ["Backup status", history.backup_status],
       ["Available versions", history.version_count ?? 0],
-      ["Freshness policy", history.freshness?.status || "NOT CONFIGURED"],
+      ["Last successful backup", formatDate(history.last_success_at)],
+      ["Last configuration change", formatDate(history.last_change_at)],
+      ["Freshness", history.freshness?.status || "UNKNOWN"],
+      ["SNMP evidence", history.snmp_evidence || "UNKNOWN"],
       ["Repository revision", history.repository_revision || "Unavailable"],
     ];
 
@@ -282,7 +286,7 @@ async function loadBackups() {
     renderInventory(data);
 
     $("backup-inventory-message").textContent =
-      `${data.devices?.length || 0} Oxidized-managed devices · Source: ${data.source || "Unknown"}`;
+      `${data.devices?.length || 0} Ansible-managed devices · Source: ${data.source || "Unknown"}`;
 
     $("backup-last-updated").textContent =
       `Updated: ${formatDate(data.generated_at)}`;

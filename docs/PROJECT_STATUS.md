@@ -3,9 +3,9 @@
 **Date de mise à jour : 22 décembre 2026.**
 
 Ce document distingue :
-1. les fichiers publiés dans la branche de synchronisation ;
-2. la version de la branche principale ;
-3. les vérifications réellement exécutées ;
+1. l’état GitHub vérifié ;
+2. les composants réellement présents dans le dépôt ;
+3. les vérifications exécutées et leurs limites ;
 4. les fonctions qui restent à tester.
 
 ## 1. Intitulé et objectif du mémoire
@@ -23,19 +23,14 @@ Le cœur du projet est le traitement des configurations réseau et les automatis
 
 Dépôt : https://github.com/rani5467/-Network-Configuration-Assurance-Recovery
 
-La branche principale main était au commit 8ed1d12cf7715e10a532f7be4c54840313f5df33 avant la synchronisation des sources du serveur.
+État vérifié sur GitHub le 22 décembre 2026 :
 
-La synchronisation des fichiers sources du serveur a été publiée dans :
+- main : `a9d2ef95d2e226af9108979d99ea35671810460f` au moment de la dernière analyse du dépôt.
+- PR #1 — synchronisation des sources NCA-R : fusionnée, commit de fusion `fd5f6e9bd0201e779b1e71eb0674160eb88abcf5`.
+- PR #2 — documentation académique et technique : fusionnée, commit de fusion `c2a52b3ada1fbf100663445c336460947c4af1de`.
+- PR #3 — corrections SNMPv3, comptes locaux et AAA, avec les fixtures et les tests ciblés : fusionnée.
 
-- Branche : sync/nca-r-server-source-20261222
-- Commit initial de synchronisation : 61e9b04dd92d8d8e00e39ae79c1cc751f876a98e
-- Pull Request : https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/1
-- Base : main
-- État de la PR à la dernière vérification : ouverte, non fusionnée, sans conflit signalé.
-
-Le premier commit de synchronisation contient 23 chemins source modifiés ou ajoutés, avec 4 206 insertions et 31 suppressions. La mise à jour de ce document et des autres fichiers de cadrage est destinée à être ajoutée à la même Pull Request.
-
-La branche main ne doit pas être considérée comme mise à jour avant la fusion effective de la PR.
+La synchronisation des 23 fichiers source initiale et les mises à jour documentaires sont donc présentes dans l’historique de main. Les résultats de cette vérification GitHub ne prouvent pas que le répertoire de travail local du serveur Debian est synchronisé ; son état doit être vérifié séparément avec git status et git log.
 
 ## 3. Ce qui a été synchronisé
 
@@ -144,6 +139,8 @@ Au moment de l’inventaire initial, aucun processus Uvicorn/NCA-R n’avait ét
 10. Mettre à jour le mémoire avec les résultats d’essais réellement observés, sans transformer des fonctions présentes en fonctionnalités validées.
 
 ## 8. Démonstration recommandée pour BTS ASRI
+
+La démonstration ci-dessous décrit le fonctionnement actuellement documenté avec Oxidized. La future démonstration après migration Ansible est décrite séparément dans docs/ANSIBLE_BACKUP_MIGRATION.md.
 
 1. Présenter l’architecture du laboratoire et les équipements du périmètre.
 2. Vérifier l’accès SSH et montrer une sauvegarde réussie par Oxidized.

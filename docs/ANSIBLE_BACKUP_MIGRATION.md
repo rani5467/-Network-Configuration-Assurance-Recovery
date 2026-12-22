@@ -200,7 +200,9 @@ Utiliser Ansible Vault pour protéger les variables de connexion :
 
 Le fichier vault.yml peut être versionné uniquement sous forme chiffrée. Le mot de passe Vault lui-même doit rester hors du dépôt, avec des permissions Linux restrictives. Pour un lancement manuel, --ask-vault-pass est possible. Pour un lancement automatique par systemd, un fichier de mot de passe placé hors du dépôt et lisible seulement par le compte de service est plus pratique.
 
-Activer no_log sur les tâches qui manipulent des configurations ou des sorties CLI. Laisser la vérification des clés SSH activée ; ne pas désactiver host_key_checking uniquement pour contourner une erreur de clé.
+Activer no_log sur les tâches qui manipulent des configurations ou des sorties CLI. Laisser host_key_checking activé. Avant la première connexion, vérifier l’empreinte SSH de chaque équipement et préparer known_hosts. Le plugin network_cli peut ajouter automatiquement une nouvelle clé selon sa configuration ; pour une politique stricte, désactiver l’ajout automatique et n’autoriser que les clés préalablement vérifiées.
+
+Les snapshots contiennent des secrets de configuration : utiliser un umask restrictif et appliquer les permissions 0600 aux fichiers générés, ainsi que 0700 aux dossiers de données.
 
 ---
 
@@ -249,7 +251,7 @@ Exemple de structure pour ansible/playbooks/backup.yml :
 
 Le script Python crée le dossier temporaire avant d’appeler le playbook et lui transmet son chemin avec une variable supplémentaire.
 
-**Sécurité importante :** ce playbook est un playbook de lecture. Ne pas lui ajouter lines, parents, src, content ou d’autres paramètres qui poussent une configuration vers l’équipement. Valider le comportement sur un équipement de test avant toute utilisation réelle.
+**Sécurité importante :** ce playbook est un playbook de lecture. Le module récupère le running-config lorsque backup est activé. Comme l’exemple n’ajoute aucun paramètre lines, parents, src ou content, aucune commande de configuration n’est proposée au routeur. Ne pas ajouter ces paramètres dans ce playbook. Cette séparation est visible dans l’implémentation du module : la récupération du backup est effectuée indépendamment du bloc qui applique des changements de configuration. Valider le comportement sur un équipement de test avant toute utilisation réelle.
 
 La collecte SNMP est séparée de la sauvegarde de configuration. Si show snmp user échoue ou n’est pas disponible sur une image IOS, le backup du running-config peut rester réussi, mais le contrôle SNMP doit conserver MANUAL_REVIEW.
 
@@ -453,8 +455,9 @@ Commandes de départ :
     source .venv/bin/activate
     python -m pip install ansible-core
     ansible-galaxy collection install -r ansible/requirements.yml
+    export ANSIBLE_CONFIG=ansible/ansible.cfg
 
-Le fichier ansible/requirements.yml doit déclarer les collections cisco.ios et ansible.netcommon, avec des versions compatibles et enregistrées après le premier test réussi.
+Le fichier ansible/requirements.yml doit déclarer les collections cisco.ios et ansible.netcommon, avec des versions compatibles et enregistrées après le premier test réussi. Le plugin network_cli et les modules IOS ne sont pas inclus dans ansible-core seul : ils proviennent des collections correspondantes.
 
 Vérifications :
 

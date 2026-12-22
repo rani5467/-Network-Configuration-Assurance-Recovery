@@ -15,6 +15,8 @@ import json
 import re
 import sys
 
+import yaml
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,10 +24,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INPUT_DIR = ROOT / "audit" / "input"
 REPORT_DIR = ROOT / "audit" / "reports"
+POLICY_FILE = ROOT / "config" / "policy.yml"
 
 EXPECTED_MGMT_VLAN = 99
-EXPECTED_TRUNK_VLANS = {10, 20, 99}
+EXPECTED_TRUNK_VLANS = {10, 20, 99, 999}
 MAX_VTY_IDLE_SECONDS = 600
+
+
+def load_audit_policy(path: Path | None = None) -> dict:
+    """Load the shared audit section from config/policy.yml."""
+    policy_path = path or POLICY_FILE
+    try:
+        data = yaml.safe_load(policy_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as error:
+        raise ValueError(f"Unable to load policy file: {policy_path}") from error
+    audit_policy = data.get("audit", {})
+    if not isinstance(audit_policy, dict):
+        raise ValueError("The audit policy section must be a YAML mapping.")
+    return audit_policy
 
 VALID_STATUSES = {
     "PASS",
@@ -120,8 +136,9 @@ def audit_ssh_version(config: dict) -> dict:
     )
 
 
-def audit_vty(config: dict) -> list[dict]:
+def audit_vty(config: dict, policy: dict | None = None) -> list[dict]:
     sections = config["sections"]
+    max_idle_seconds = int((policy or {}).get("vty_max_idle_seconds", MAX_VTY_IDLE_SECONDS))
 
     vty_blocks = [
         (name, commands)
@@ -184,9 +201,9 @@ def audit_vty(config: dict) -> list[dict]:
                 seconds = int(parts[2]) if len(parts) > 2 else 0
                 total = minutes * 60 + seconds
 
-                if total > MAX_VTY_IDLE_SECONDS:
+                if total > max_idle_seconds:
                     timeout_issues.append(
-                        f"{name}: idle timeout exceeds 10 minutes"
+                        f"{name}: idle timeout exceeds {max_idle_seconds // 60} minutes"
                     )
             except (ValueError, IndexError):
                 timeout_issues.append(
@@ -230,7 +247,7 @@ def audit_vty(config: dict) -> list[dict]:
         timeout_result = result(
             "VTY_TIMEOUT",
             "PASS",
-            "All detected VTY blocks have an idle timeout of 10 minutes or less.",
+            f"All detected VTY blocks have an idle timeout of {max_idle_seconds} seconds or less.",
         )
 
     return [transport_result, auth_result, timeout_result]
@@ -389,8 +406,11 @@ def audit_line_authentication(config: dict, line_type: str) -> dict:
     return result(rule_name, status, detail)
 
 
-def audit_local_users(config: dict) -> dict:
+def audit_local_users(config: dict, policy: dict | None = None) -> dict:
     """Require every configured local username to use an accepted secret type."""
+    policy = policy or {}
+    accepted_types = {str(value) for value in policy.get("local_user_secret_types", [8, 9])}
+    legacy_type_5_status = policy.get("legacy_secret_type_5", "MANUAL_REVIEW")
     usernames = [
         line for line in config["global"]
         if re.match(r"^username\s+\S+", line, re.IGNORECASE)
@@ -435,10 +455,14 @@ def audit_local_users(config: dict) -> dict:
             if secret_index + 2 >= len(tokens):
                 failures.append(f"{username}: secret type {secret_type} has no hash value")
                 continue
-            if secret_type in {"8", "9"}:
+            if secret_type in accepted_types:
                 accepted.append(username)
             elif secret_type == "5":
-                reviews.append(f"{username}: Type 5 (MD5) secret is legacy; migrate to Type 8 or 9 where supported")
+                message = f"{username}: Type 5 (MD5) secret is legacy; migrate to an accepted type where supported"
+                if legacy_type_5_status == "FAIL":
+                    failures.append(message)
+                else:
+                    reviews.append(message)
             elif secret_type == "0":
                 failures.append(f"{username}: Type 0 secret is stored in clear text")
             else:
@@ -463,7 +487,7 @@ def audit_local_users(config: dict) -> dict:
     return result(
         "LOCAL_USER_SECRET",
         "PASS",
-        f"All {len(accepted)} local user account(s) use Type 8 or Type 9 secret hashes. Password strength and account necessity are not assessed.",
+        f"All {len(accepted)} local user account(s) use accepted secret types {sorted(accepted_types)}. Password strength and account necessity are not assessed.",
     )
 
 def audit_enable_secret(config: dict) -> dict:
@@ -517,8 +541,9 @@ def audit_management_vlan(
     config: dict,
     device: str,
     evidence: dict | None,
+    policy: dict | None = None,
 ) -> dict:
-    vlan_id = EXPECTED_MGMT_VLAN
+    vlan_id = int((policy or {}).get("management_vlan", EXPECTED_MGMT_VLAN))
     svi = None
 
     for name, commands in config["sections"].items():
@@ -646,7 +671,8 @@ def parse_vlan_list(value: str) -> set[int] | None:
         return None
 
 
-def audit_trunks(config: dict) -> dict:
+def audit_trunks(config: dict, policy: dict | None = None) -> dict:
+    expected_vlans = set((policy or {}).get("trunk_allowed_vlans", EXPECTED_TRUNK_VLANS))
     trunks = []
 
     for interface, commands in config["sections"].items():
@@ -714,11 +740,11 @@ def audit_trunks(config: dict) -> dict:
                 f"{interface}: only additive VLAN commands were found; verify the effective allowed list.",
             )
 
-        if allowed != EXPECTED_TRUNK_VLANS:
+        if allowed != expected_vlans:
             return result(
                 "TRUNK_VLAN_RESTRICTION",
                 "FAIL",
-                f"{interface}: configured VLAN set {sorted(allowed)} differs from expected {sorted(EXPECTED_TRUNK_VLANS)}.",
+                f"{interface}: configured VLAN set {sorted(allowed)} differs from expected {sorted(expected_vlans)}.",
             )
 
         trunks.append(interface)
@@ -733,7 +759,7 @@ def audit_trunks(config: dict) -> dict:
     return result(
         "TRUNK_VLAN_RESTRICTION",
         "PASS",
-        f"Trunk interfaces {', '.join(trunks)} explicitly allow only VLANs {sorted(EXPECTED_TRUNK_VLANS)}.",
+        f"Trunk interfaces {', '.join(trunks)} explicitly allow only VLANs {sorted(expected_vlans)}.",
     )
 
 
@@ -780,8 +806,11 @@ def parse_snmp_user_output(output: str) -> list[dict]:
     return records
 
 
-def audit_snmp(config: dict, show_snmp_user_output: str | None = None) -> dict:
+def audit_snmp(config: dict, show_snmp_user_output: str | None = None, policy: dict | None = None) -> dict:
     """Check community strings in config and SNMPv3 authPriv from live CLI evidence."""
+    snmp_policy = (policy or {}).get("snmpv3", {})
+    auth_prefixes = tuple(str(x).casefold() for x in snmp_policy.get("authentication_prefixes", ["SHA"]))
+    privacy_prefixes = tuple(str(x).casefold() for x in snmp_policy.get("privacy_prefixes", ["AES"]))
     snmp_lines = [
         line.casefold() for line in config["all"]
         if line.casefold().startswith("snmp-server ")
@@ -829,11 +858,11 @@ def audit_snmp(config: dict, show_snmp_user_output: str | None = None) -> dict:
         if privacy in {"none", "no privacy", "not configured"}:
             failures.append(f"{username}: no SNMPv3 privacy protocol is active")
             continue
-        if not auth.startswith("sha"):
-            failures.append(f"{username}: authentication protocol '{auth}' is not an accepted SHA-family protocol")
+        if snmp_policy.get("require_authentication", True) and not auth.startswith(auth_prefixes):
+            failures.append(f"{username}: authentication protocol '{auth}' is not in the accepted set {auth_prefixes}")
             continue
-        if not privacy.startswith("aes"):
-            failures.append(f"{username}: privacy protocol '{privacy}' is not an accepted AES-family protocol")
+        if snmp_policy.get("require_privacy", True) and not privacy.startswith(privacy_prefixes):
+            failures.append(f"{username}: privacy protocol '{privacy}' is not in the accepted set {privacy_prefixes}")
             continue
 
     if failures:
@@ -848,7 +877,7 @@ def audit_snmp(config: dict, show_snmp_user_output: str | None = None) -> dict:
     return result(
         "SNMP_SECURITY",
         "PASS",
-        f"'show snmp user' confirms {len(users)} user(s) with SHA-family authentication and AES-family privacy (authPriv).",
+        f"'show snmp user' confirms {len(users)} user(s) with configured authentication/privacy policy (authPriv).",
     )
 
 
@@ -976,7 +1005,7 @@ def overall_status(results: list[dict]) -> str:
     return "PASS"
 
 
-def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
+def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict | None = None) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     config = parse_ios_config(text)
     evidence = load_device_evidence(path.stem)
@@ -984,15 +1013,15 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
 
     results = [
         audit_ssh_version(config),
-        *audit_vty(config),
+        *audit_vty(config, policy),
         audit_line_authentication(config, "con"),
         audit_line_authentication(config, "aux"),
-        audit_local_users(config),
+        audit_local_users(config, policy),
         audit_aaa_configuration(config),
         audit_enable_secret(config),
-        audit_management_vlan(config, path.stem, evidence),
-        audit_trunks(config),
-        audit_snmp(config, snmp_user_output),
+        audit_management_vlan(config, path.stem, evidence, policy),
+        audit_trunks(config, policy),
+        audit_snmp(config, snmp_user_output, policy),
         audit_http_management(config),
         audit_logging(config),
         audit_acl(config),
@@ -1079,12 +1108,24 @@ def main() -> int:
         help="Directory containing .cfg files.",
     )
     parser.add_argument(
+        "--policy",
+        type=Path,
+        default=POLICY_FILE,
+        help="Shared YAML policy file.",
+    )
+    parser.add_argument(
         "--snmp-user-output-dir",
         type=Path,
         default=ROOT / "audit" / "evidence",
         help="Directory containing <device>.show-snmp-user.txt files captured from live devices.",
     )
     args = parser.parse_args()
+
+    try:
+        audit_policy = load_audit_policy(args.policy)
+    except ValueError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
 
     input_dir = args.input_dir.resolve()
 
@@ -1105,7 +1146,7 @@ def main() -> int:
 
     for config_file in files:
         try:
-            report = audit_device(config_file, args.snmp_user_output_dir.resolve())
+            report = audit_device(config_file, args.snmp_user_output_dir.resolve(), audit_policy)
             all_reports.append(report)
 
             md_path = REPORT_DIR / f"{report['device']}-{timestamp}.md"

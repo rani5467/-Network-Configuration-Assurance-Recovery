@@ -148,6 +148,8 @@ Aucune base de données n’est nécessaire. Le dépôt Git de sauvegarde est lo
 
 La structure peut être créée progressivement. Il ne faut pas créer de rôles Ansible complexes pour trois équipements. Un inventaire, un playbook et un script Python suffisent.
 
+Ajouter explicitement `/data/` au `.gitignore` de la racine du dépôt de code. Le sous-dépôt `data/config-history/.git` reste utilisable localement par Git, mais aucun fichier de sauvegarde ni état d’exploitation ne doit apparaître dans les commits du projet NCA-R. Ne jamais utiliser `git add -f` pour ces données.
+
 ### Identité des équipements
 
 Utiliser le même identifiant dans trois endroits :

@@ -133,16 +133,17 @@ Le fichier audit/security_audit.py contient un moteur Python qui lit les fichier
 - transport et authentification des lignes VTY ;
 - délai d’inactivité des sessions ;
 - authentification console et AUX ;
-- utilisation de secret ou password pour les comptes locaux ;
+- vérification de chaque compte local : secret Type 8/9 accepté par la politique du prototype, Type 5 en revue manuelle et password/Type 0 en échec ;
+- validation de `aaa new-model`, des listes `aaa authentication login` et du lien depuis les lignes VTY ;
 - enable secret ;
 - VLAN et interface de gestion ;
 - restriction des VLAN sur les trunks ;
-- paramètres SNMP ;
+- communautés SNMP v1/v2c et validation de SNMPv3 à partir de la sortie opérationnelle `show snmp user` ;
 - gestion HTTP non chiffrée ;
 - journalisation ;
 - présence et application de listes de contrôle d’accès (ACL).
 
-L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Le moteur est lancé par l’administrateur sur des fichiers d’entrée ; il ne se connecte pas directement aux équipements et n’importe pas automatiquement les sauvegardes Oxidized dans sa version actuelle.
+L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Les configurations sont fournies dans `audit/input/` ; le contrôle SNMPv3 exige en complément la sortie de `show snmp user` enregistrée dans `audit/evidence/<device>.show-snmp-user.txt`, car `running-config` ne suffit pas à confirmer les utilisateurs SNMPv3. Le moteur ne se connecte pas directement aux équipements et n’importe pas automatiquement les sauvegardes Oxidized dans sa version actuelle. Huit tests unitaires ciblés couvrent actuellement SNMPv3, les comptes locaux et AAA (`python3 -m unittest discover -s audit/tests -v`).
 
 ### 5.4 Historique et comparaison des configurations
 

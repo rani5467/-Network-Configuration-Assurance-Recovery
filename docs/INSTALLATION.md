@@ -141,15 +141,27 @@ Les rapports sont écrits dans validation/reports/. Ils incluent la révision Gi
 
 ## 8. Exécuter le moteur Security Audit
 
-Le moteur Security Audit lit des fichiers de configuration IOS placés dans audit/input/. Il ne se connecte pas directement aux équipements et n’importe pas automatiquement les snapshots Oxidized.
+Le moteur Security Audit lit les fichiers de configuration IOS placés dans audit/input/. Il ne se connecte pas directement aux équipements et n’importe pas encore automatiquement les snapshots Oxidized. Le contrôle SNMPv3 utilise toutefois une preuve opérationnelle séparée : la sortie de `show snmp user` capturée sur chaque équipement.
 
 ~~~bash
-mkdir -p audit/input
-# Ajouter des configurations synthétiques/expurgées dans audit/input/
+mkdir -p audit/input audit/evidence
+# Placer les configurations IOS de test/expurgées dans audit/input/<device>.cfg
+# Sur chaque équipement Cisco, lancer en mode EXEC :
+show snmp user
+# Enregistrer la sortie sous audit/evidence/<device>.show-snmp-user.txt
+# Le nom <device> doit correspondre au nom du fichier .cfg
 python audit/security_audit.py
 ~~~
 
-Les rapports sont générés localement dans audit/reports/. Les fichiers d’entrée et les rapports peuvent contenir des informations sensibles et ne doivent pas être publiés sans expurgation.
+Sans fichier `show snmp user`, le contrôle SNMP renvoie `MANUAL_REVIEW` au lieu de prétendre que les utilisateurs SNMPv3 sont absents ou présents. Les protocoles SHA et AES sont exigés par la politique actuelle du prototype. Les dossiers audit/input/, audit/evidence/ et audit/reports/ sont exclus de Git.
+
+Exécuter les tests ciblés des contrôles SNMPv3, comptes locaux et AAA :
+
+~~~bash
+python3 -m unittest discover -s audit/tests -v
+~~~
+
+Les rapports sont générés localement dans audit/reports/. Les fichiers d’entrée, preuves et rapports peuvent contenir des informations sensibles et ne doivent pas être publiés sans expurgation.
 
 ## 9. Comparer deux versions d’une configuration
 

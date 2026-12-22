@@ -252,9 +252,9 @@ def run_backup(
 
     staging_root = data_dir / "staging"
     staging_root.mkdir(parents=True, exist_ok=True)
-    run_id = timestamp_dt.strftime("%Y%m%dT%H%M%S") + f"-{os.getpid()}"
-    staging_dir = staging_root / run_id
-    staging_dir.mkdir(mode=0o700)
+    run_id = timestamp_dt.strftime("%Y%m%dT%H%M%S")
+    staging_dir = Path(tempfile.mkdtemp(prefix=run_id + "-", dir=staging_root))
+    os.chmod(staging_dir, 0o700)
 
     env = os.environ.copy()
     env["ANSIBLE_CONFIG"] = str(ROOT / "ansible" / "ansible.cfg")

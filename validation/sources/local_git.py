@@ -41,7 +41,7 @@ class LocalGitSource:
 
         if check and result.returncode != 0:
             raise LocalGitError("Unable to read local configuration history.")
-        return result.stdout.rstrip("\n")
+        return result.stdout.rstrip("\n") if strip_trailing_newline else result.stdout
 
     def head(self) -> str:
         return self._git("rev-parse", "--verify", "HEAD")

@@ -33,7 +33,7 @@ Le périmètre cible est un laboratoire de deux ou trois appareils Cisco. Ansibl
 - Validator, inventaire, historique et diff adaptés à la source locale.
 - Security Audit reçoit la politique YAML et les fichiers de l’exécution courante.
 - Page Backups renommée pour afficher l’hôte Ansible et la fraîcheur.
-- Ancien connecteur validation/sources/oxidized_git.py supprimé de cette branche.
+- L’ancien connecteur de dépôt de configurations a été remplacé par validation/sources/local_git.py.
 
 ## 3. Fichiers clés
 

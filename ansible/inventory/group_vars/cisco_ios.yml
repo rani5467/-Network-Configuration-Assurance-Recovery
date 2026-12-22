@@ -8,6 +8,6 @@ ansible_become: true
 ansible_become_method: enable
 ansible_become_password: "{{ vault_enable_password | default(vault_ansible_password) }}"
 ansible_network_cli_ssh_type: paramiko
-ansible_connect_timeout: 30
-ansible_command_timeout: 45
-ansible_network_cli_retries: 2
+ansible_connect_timeout: "{{ backup_connect_timeout_seconds | default(30) }}"
+ansible_command_timeout: "{{ backup_command_timeout_seconds | default(45) }}"
+ansible_network_cli_retries: "{{ backup_retries | default(2) }}"

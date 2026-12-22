@@ -71,16 +71,19 @@ def _run(command: list[str], *, timeout: int, env: dict | None = None,
         raise BackupError(f"Unable to execute {command[0]}") from error
 
 
-def _inventory_hosts(inventory: Path, *, runner: Callable) -> list[str]:
+def _inventory_hosts(inventory: Path, *, runner: Callable,
+                     vault_password_file: Path | None = None,
+                     ask_vault_pass: bool = False) -> list[str]:
     if not inventory.is_file():
         raise BackupError(
             f"Ansible inventory not found: {inventory}. Copy lab.example.yml to lab.yml and edit it."
         )
-    result = _run(
-        ["ansible-inventory", "-i", str(inventory), "--list"],
-        timeout=30,
-        runner=runner,
-    )
+    command = ["ansible-inventory", "-i", str(inventory), "--list"]
+    if vault_password_file:
+        command.extend(["--vault-password-file", str(vault_password_file.resolve())])
+    elif ask_vault_pass:
+        command.append("--ask-vault-pass")
+    result = _run(command, timeout=30, runner=runner)
     if result.returncode != 0:
         raise BackupError("Ansible could not parse the inventory. Check the YAML and group_vars.")
     try:
@@ -245,7 +248,12 @@ def run_backup(
         raise BackupError("Vault password file does not exist.")
 
     policy = _load_policy(policy_path)
-    all_hosts = _inventory_hosts(inventory, runner=runner)
+    all_hosts = _inventory_hosts(
+        inventory,
+        runner=runner,
+        vault_password_file=Path(vault_password_file) if vault_password_file else None,
+        ask_vault_pass=ask_vault_pass,
+    )
     hosts = _select_hosts(all_hosts, limit)
     timestamp_dt = now or utc_now()
     timestamp = isoformat(timestamp_dt)

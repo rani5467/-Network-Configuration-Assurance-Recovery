@@ -1,0 +1,4 @@
+# Install this file with Python 3.13 or newer.
+# ansible-core 2.22.x requires a Python 3.13+ control node.
+ansible-core==2.22.1
+paramiko>=3.5,<5

@@ -19,8 +19,10 @@ class FakeAnsibleRunner:
         self.snmp = snmp or {}
         self.playbook_return_code = playbook_return_code
         self.playbook_extra_vars = None
+        self.commands = []
 
     def __call__(self, command, **kwargs):
+        self.commands.append(command)
         if command[0] == "ansible-inventory":
             payload = {"cisco_ios": {"hosts": ["R1", "SW1"]}}
             return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
@@ -155,6 +157,32 @@ class BackupManagerTests(unittest.TestCase):
         self.assertEqual(runner.playbook_extra_vars["backup_command_timeout_seconds"], 75)
         self.assertEqual(runner.playbook_extra_vars["backup_retries"], 4)
         self.assertEqual(runner.playbook_extra_vars["backup_serial"], 2)
+
+    def test_tilde_vault_password_path_is_expanded(self):
+        from unittest.mock import patch
+
+        vault_file = self.root / ".vault-password"
+        vault_file.write_text("test-vault-password", encoding="utf-8")
+        runner = FakeAnsibleRunner({"R1": "hostname R1\\n", "SW1": "hostname SW1\\n"})
+
+        with patch.dict("os.environ", {"HOME": str(self.root)}):
+            result = run_backup(
+                inventory=self.inventory,
+                playbook=self.playbook,
+                policy_path=self.policy,
+                data_dir=self.data,
+                vault_password_file=Path("~/.vault-password"),
+                run_audit=False,
+                runner=runner,
+                now=datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc),
+            )
+
+        self.assertTrue(result["success"])
+        expected = str(vault_file.resolve())
+        inventory_command = next(cmd for cmd in runner.commands if cmd[0] == "ansible-inventory")
+        playbook_command = next(cmd for cmd in runner.commands if cmd[0] == "ansible-playbook")
+        self.assertEqual(inventory_command[inventory_command.index("--vault-password-file") + 1], expected)
+        self.assertEqual(playbook_command[playbook_command.index("--vault-password-file") + 1], expected)
 
     def test_invalid_limit_is_rejected_before_playbook(self):
         runner = FakeAnsibleRunner({})

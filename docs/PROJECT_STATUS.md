@@ -70,7 +70,7 @@ La branche main ne doit pas être considérée comme mise à jour avant la fusio
 | SHA-256 de l’archive source | Conforme à la valeur communiquée avant transfert | Intégrité de l’archive confirmée |
 | Compilation Python avec Python 3.11.2 | PASS | Les modules compilent ; cela ne prouve pas leur fonctionnement complet |
 | Vérification syntaxique JavaScript | Non effectuée | Node.js n’était pas installé sur le serveur |
-| Tests unitaires pytest | Non effectués | Aucun fichier de test unitaire réel n’a été recensé dans validation/tests/ |
+| Tests unitaires ciblés Security Audit | 8 tests PASS | Fixtures positives/négatives pour SNMPv3, comptes locaux et AAA dans audit/tests/ ; les règles NET de validation restent sans tests dédiés |
 | git diff --cached --check | À exécuter/consigner avant fusion si pas encore fait | Vérifie certains problèmes de whitespace dans le diff |
 | Smoke test HTTP antérieur | Routes principales et ressources statiques ont répondu en environnement local avec un Intent d’exemple | Ce test ne valide pas l’ensemble des scénarios et ne prouve pas que le service NCA-R est démarré en permanence |
 | Validation fonctionnelle de tous les équipements | Non complète | La connectivité et les collectes doivent être revérifiées individuellement |
@@ -79,6 +79,7 @@ La compilation Python effectuée sur le serveur était :
 
 ~~~bash
 python3 -m compileall -q nca_platform validation recovery audit
+python3 -m unittest discover -s audit/tests -v
 ~~~
 
 Le contrôle JavaScript reste à réaliser après installation de Node.js ou depuis une machine de développement équipée :
@@ -121,7 +122,7 @@ Au moment de l’inventaire initial, aucun processus Uvicorn/NCA-R n’avait ét
 | Collecte périodique | Configurée dans Oxidized, outil externe |
 | Historisation Git | Dépôt Git Oxidized présent |
 | Validation NET-004/005/006 | Moteur Python disponible ; à retester sur un jeu d’essai reproductible |
-| Security Audit | Script Python disponible ; exécution hors ligne sur fichiers placés dans audit/input/ |
+| Security Audit | Script Python disponible ; lit audit/input/ et utilise une sortie `show snmp user` séparée pour le contrôle SNMPv3 ; 8 tests ciblés exécutés localement |
 | Configuration Diff et redaction | Service Python présent ; cas de tests complémentaires à réaliser |
 | Recovery Assistant | CLI génère un plan et un diff ; aucune application automatique |
 | GNS3 discovery et topology | Services Python recensés ; API et correspondance à vérifier dans le laboratoire |
@@ -134,7 +135,7 @@ Au moment de l’inventaire initial, aucun processus Uvicorn/NCA-R n’avait ét
 1. Vérifier que la branche de synchronisation et la PR restent cohérentes avec le répertoire de travail local.
 2. Exécuter git diff --check et examiner la liste des fichiers avant fusion.
 3. Installer Node.js ou utiliser une machine équipée et vérifier les quatre scripts JavaScript.
-4. Ajouter des tests unitaires reproductibles pour les règles NET-004/005/006 et les cas de Security Audit.
+4. Ajouter des tests unitaires reproductibles pour les règles NET-004/005/006 et étendre les tests Security Audit aux autres familles de contrôles.
 5. Harmoniser la politique VLAN : l’exemple de Network Intent utilise la liste [10, 20, 99, 999], alors que Security Audit contient la constante EXPECTED_TRUNK_VLANS = {10, 20, 99}.
 6. Vérifier le masquage sur plusieurs formats Cisco IOS synthétiques, notamment les clés, mots de passe et données SNMP.
 7. Tester l’assistant de récupération avec un scénario de référence et un scénario modifié, sans pousser de commande sur l’équipement.

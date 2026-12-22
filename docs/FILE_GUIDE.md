@@ -27,12 +27,14 @@ L’Intent fournit la référence déclarative utilisée par les contrôles de c
 
 | Fichier | Rôle |
 |---|---|
-| audit/security_audit.py | Parse les configurations Cisco IOS et contrôle SSH, VTY, authentification, timeout, comptes locaux, enable secret, VLAN de gestion, trunks, SNMP, HTTP, logging et ACL |
+| audit/security_audit.py | Parse les configurations Cisco IOS et contrôle SSH, VTY, authentification AAA/local, comptes locaux, timeout, enable secret, VLAN, trunks, SNMP, HTTP, logging et ACL ; lit une preuve `show snmp user` pour vérifier SNMPv3 |
 | audit/input/ | Entrées locales du moteur d’audit ; configurations de test expurgées |
 | audit/reports/ | Rapports locaux JSON/Markdown créés par le moteur |
-| audit/evidence/ | Preuves locales facultatives utilisées pour certains contrôles ; non publiées |
+| audit/evidence/ | Preuves locales facultatives non publiées, notamment `<device>.show-snmp-user.txt` capturé sur le Cisco cible |
+| audit/tests/test_security_audit.py | Tests unitaires ciblés des contrôles SNMPv3, comptes locaux et AAA |
+| audit/tests/fixtures/ | Configurations IOS et sorties CLI synthétiques positives/négatives utilisées par les tests |
 
-Le moteur lit les fichiers d’entrée locaux. Il n’effectue pas de connexion SSH et ne consomme pas automatiquement le dépôt Oxidized dans la version actuelle.
+Le moteur lit les fichiers d’entrée locaux et les preuves SNMPv3 capturées séparément. Il n’effectue pas de connexion SSH et ne consomme pas automatiquement le dépôt Oxidized dans la version actuelle. Les tests audit ciblent actuellement SNMPv3, les comptes locaux et AAA.
 
 ## 5. Python — Network Compliance
 
@@ -44,7 +46,7 @@ Le moteur lit les fichiers d’entrée locaux. Il n’effectue pas de connexion 
 | validation/rules/net_005_trunk_allowed_vlans.py | NET-005 : contrôle de la liste des VLAN autorisés |
 | validation/rules/net_006_native_vlan.py | NET-006 : contrôle du Native VLAN |
 | validation/sources/oxidized_git.py | Lit la révision Git, les nœuds, les snapshots et les derniers changements du dépôt Oxidized |
-| validation/tests/__init__.py | Initialisation du package de tests ; aucun module de tests unitaires réel n’est recensé actuellement |
+| validation/tests/__init__.py | Initialisation du package de tests ; les tests des règles NET-004/005/006 restent à ajouter |
 
 Le rapport de validation inclut la révision source afin de rattacher les résultats à un snapshot identifiable.
 
@@ -132,7 +134,7 @@ Ces fichiers ne contiennent pas les moteurs de sauvegarde, de conformité ou d�
 | Oxidized | Collecte SSH et sauvegarde externe | Planification du service Oxidized |
 | Git | Historique des configurations collectées | Commit généré par Oxidized lors d’un changement |
 | Python Validator | Contrôles NET-004/005/006 | CLI ou appel API |
-| Python Security Audit | Audit IOS ciblé | Commande CLI sur audit/input/ |
+| Python Security Audit | Audit IOS ciblé ; SNMPv3 exige une preuve CLI complémentaire | Commande CLI sur audit/input/ et `audit/evidence/<device>.show-snmp-user.txt` |
 | Python Configuration Diff | Comparaison et masquage | Appel avec deux commits |
 | GNS3 API | Découverte de topologie | Requête API |
 | Python Recovery Assistant | Génération d’un plan de retour | Commande CLI avec deux fichiers |

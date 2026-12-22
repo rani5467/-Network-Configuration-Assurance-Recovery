@@ -18,6 +18,7 @@ class FakeAnsibleRunner:
         self.configs = configs
         self.snmp = snmp or {}
         self.playbook_return_code = playbook_return_code
+        self.playbook_extra_vars = None
 
     def __call__(self, command, **kwargs):
         if command[0] == "ansible-inventory":
@@ -26,6 +27,7 @@ class FakeAnsibleRunner:
 
         if command[0] == "ansible-playbook":
             extra_vars = json.loads(command[command.index("--extra-vars") + 1])
+            self.playbook_extra_vars = extra_vars
             staging = Path(extra_vars["backup_staging_dir"])
             staging.mkdir(parents=True, exist_ok=True)
             for device, config in self.configs.items():
@@ -135,6 +137,24 @@ class BackupManagerTests(unittest.TestCase):
         self.assertEqual(second["devices"]["SW1"]["status"], "FAILED_LAST_ATTEMPT")
         self.assertEqual(state["devices"]["SW1"]["last_success_at"], old_success)
         self.assertEqual((self.data / "config-history" / "devices" / "SW1.cfg").read_text(), old_sw1)
+
+    def test_backup_policy_values_are_passed_to_ansible(self):
+        self.policy.write_text(
+            "backup:\n"
+            "  stale_after_minutes: 100\n"
+            "  connect_timeout_seconds: 55\n"
+            "  command_timeout_seconds: 75\n"
+            "  retries: 4\n"
+            "  serial: 2\n",
+            encoding="utf-8",
+        )
+        runner = FakeAnsibleRunner({"R1": "hostname R1\n", "SW1": "hostname SW1\n"})
+        result = self.run_manager(runner)
+        self.assertTrue(result["success"])
+        self.assertEqual(runner.playbook_extra_vars["backup_connect_timeout_seconds"], 55)
+        self.assertEqual(runner.playbook_extra_vars["backup_command_timeout_seconds"], 75)
+        self.assertEqual(runner.playbook_extra_vars["backup_retries"], 4)
+        self.assertEqual(runner.playbook_extra_vars["backup_serial"], 2)
 
     def test_invalid_limit_is_rejected_before_playbook(self):
         runner = FakeAnsibleRunner({})

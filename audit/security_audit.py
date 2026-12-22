@@ -139,7 +139,7 @@ def audit_vty(config: dict) -> list[dict]:
         ]
 
     transport_issues = []
-    authentication_issues = []
+    authentication_findings: list[tuple[str, str, str]] = []
     timeout_issues = []
 
     for name, commands in vty_blocks:
@@ -164,15 +164,8 @@ def audit_vty(config: dict) -> list[dict]:
                     f"{name}: SSH is not permitted"
                 )
 
-        if "login local" not in lower:
-            if any(cmd.startswith("login authentication ") for cmd in lower):
-                authentication_issues.append(
-                    f"{name}: AAA authentication requires manual review"
-                )
-            else:
-                authentication_issues.append(
-                    f"{name}: local authentication is not configured"
-                )
+        auth_status, auth_detail = evaluate_line_authentication(config, name, commands)
+        authentication_findings.append((name, auth_status, auth_detail))
 
         timeout = next(
             (cmd for cmd in lower if cmd.startswith("exec-timeout ")),
@@ -213,18 +206,19 @@ def audit_vty(config: dict) -> list[dict]:
             "All detected VTY blocks explicitly permit SSH without Telnet.",
         )
 
-    if authentication_issues:
-        auth_result = result(
-            "VTY_AUTHENTICATION",
-            "FAIL",
-            "; ".join(authentication_issues),
-        )
+    auth_failures = [item for item in authentication_findings if item[1] == "FAIL"]
+    auth_reviews = [item for item in authentication_findings if item[1] == "MANUAL_REVIEW"]
+    if auth_failures:
+        auth_status = "FAIL"
+        auth_detail = "; ".join(f"{name}: {detail}" for name, _, detail in auth_failures)
+    elif auth_reviews:
+        auth_status = "MANUAL_REVIEW"
+        auth_detail = "; ".join(f"{name}: {detail}" for name, _, detail in auth_reviews)
     else:
-        auth_result = result(
-            "VTY_AUTHENTICATION",
-            "PASS",
-            "All detected VTY blocks use local authentication.",
-        )
+        auth_status = "PASS"
+        auth_detail = "All detected VTY blocks use a validated local or AAA authentication method."
+
+    auth_result = result("VTY_AUTHENTICATION", auth_status, auth_detail)
 
     if timeout_issues:
         timeout_result = result(
@@ -242,19 +236,130 @@ def audit_vty(config: dict) -> list[dict]:
     return [transport_result, auth_result, timeout_result]
 
 
-def audit_line_authentication(config: dict, line_type: str) -> dict:
-    """Check explicit authentication on console or auxiliary lines."""
+def _aaa_login_method_lists(config: dict) -> dict[str, list[str]]:
+    """Return configured AAA login method lists keyed by list name."""
+    method_lists: dict[str, list[str]] = {}
+    for line in config["global"]:
+        match = re.match(
+            r"^aaa\\s+authentication\\s+login\\s+(\\S+)\\s+(.+)$",
+            line,
+            re.IGNORECASE,
+        )
+        if match:
+            method_lists[match.group(1).casefold()] = match.group(2).casefold().split()
+    return method_lists
 
+
+def _aaa_is_enabled(config: dict) -> bool:
+    return any(line.casefold() == "aaa new-model" for line in config["global"])
+
+
+def _evaluate_aaa_method_list(config: dict, list_name: str) -> tuple[str, str]:
+    if not _aaa_is_enabled(config):
+        return "FAIL", "AAA method list is referenced, but 'aaa new-model' is not enabled"
+
+    methods = _aaa_login_method_lists(config).get(list_name.casefold())
+    if not methods:
+        return "FAIL", f"AAA login method list '{list_name}' is not defined"
+
+    if "none" in methods:
+        return "FAIL", f"AAA login method list '{list_name}' contains 'none', which permits unauthenticated access after method errors"
+
+    if "local" in methods or "local-case" in methods or "group" in methods:
+        return "PASS", f"AAA login method list '{list_name}' is defined with an authenticated local or server-group method"
+
+    return "MANUAL_REVIEW", f"AAA login method list '{list_name}' uses methods that this audit does not automatically validate: {' '.join(methods)}"
+
+
+def evaluate_line_authentication(
+    config: dict,
+    section_name: str,
+    commands: list[str],
+) -> tuple[str, str]:
+    """Validate the authentication command applied to one IOS line section."""
+    lower = [command.casefold().strip() for command in commands]
+
+    aaa_commands = [
+        command for command in lower
+        if command.startswith("login authentication")
+    ]
+    if aaa_commands:
+        command = aaa_commands[-1]
+        parts = command.split()
+        if len(parts) != 3:
+            return "MANUAL_REVIEW", "'login authentication' does not name a method list"
+        return _evaluate_aaa_method_list(config, parts[2])
+
+    if "login local" in lower:
+        return "PASS", "local username authentication is enabled"
+
+    if "login" in lower:
+        if any(command.startswith("password ") for command in lower):
+            return "FAIL", "shared line-password authentication is configured; use local users or a validated AAA method list"
+        return "FAIL", "'login' is present without a line password or validated authentication method"
+
+    return "FAIL", "authentication is not configured; use 'login local' or 'login authentication <list>'"
+
+
+def audit_aaa_configuration(config: dict) -> dict:
+    """Validate the global AAA prerequisites and login method-list definitions."""
+    enabled = _aaa_is_enabled(config)
+    method_lists = _aaa_login_method_lists(config)
+
+    if not enabled and not method_lists:
+        return result(
+            "AAA_CONFIGURATION",
+            "NOT_APPLICABLE",
+            "AAA login method lists are not configured; line authentication is checked separately.",
+        )
+
+    if not enabled and method_lists:
+        return result(
+            "AAA_CONFIGURATION",
+            "FAIL",
+            "AAA login method lists are present but 'aaa new-model' is missing.",
+        )
+
+    if enabled and not method_lists:
+        return result(
+            "AAA_CONFIGURATION",
+            "MANUAL_REVIEW",
+            "'aaa new-model' is enabled, but no 'aaa authentication login' method list was found.",
+        )
+
+    insecure_lists = [name for name, methods in method_lists.items() if "none" in methods]
+    if insecure_lists:
+        return result(
+            "AAA_CONFIGURATION",
+            "FAIL",
+            "The following AAA login method lists contain 'none': " + ", ".join(sorted(insecure_lists)),
+        )
+
+    unverified = [
+        name for name, methods in method_lists.items()
+        if not ({"local", "local-case", "group"} & set(methods))
+    ]
+    if unverified:
+        return result(
+            "AAA_CONFIGURATION",
+            "MANUAL_REVIEW",
+            "Method lists need manual review because their methods are not validated by this audit: " + ", ".join(sorted(unverified)),
+        )
+
+    return result(
+        "AAA_CONFIGURATION",
+        "PASS",
+        f"AAA is enabled and {len(method_lists)} login method list(s) use a local or server-group authentication method; server reachability is not tested.",
+    )
+
+
+def audit_line_authentication(config: dict, line_type: str) -> dict:
+    """Check console or auxiliary line authentication, including AAA lists."""
     matches = [
         (name, commands)
         for name, commands in config["sections"].items()
-        if re.fullmatch(
-            rf"line\s+{line_type}\s+\d+",
-            name,
-            re.IGNORECASE,
-        )
+        if re.fullmatch(rf"line\\s+{line_type}\\s+\\d+", name, re.IGNORECASE)
     ]
-
     rule_name = f"{line_type.upper()}_AUTHENTICATION"
 
     if not matches:
@@ -264,49 +369,31 @@ def audit_line_authentication(config: dict, line_type: str) -> dict:
             f"No {line_type} line configuration was found.",
         )
 
-    for name, commands in matches:
-        lower = [command.lower() for command in commands]
+    findings = [
+        (name, *evaluate_line_authentication(config, name, commands))
+        for name, commands in matches
+    ]
+    failures = [item for item in findings if item[1] == "FAIL"]
+    reviews = [item for item in findings if item[1] == "MANUAL_REVIEW"]
 
-        local_auth = "login local" in lower
-        aaa_auth = any(
-            command.startswith("login authentication ")
-            for command in lower
-        )
-        line_login = "login" in lower
-        line_password = any(
-            command.startswith("password ")
-            for command in lower
-        )
+    if failures:
+        status = "FAIL"
+        detail = "; ".join(f"{name}: {message}" for name, _, message in failures)
+    elif reviews:
+        status = "MANUAL_REVIEW"
+        detail = "; ".join(f"{name}: {message}" for name, _, message in reviews)
+    else:
+        status = "PASS"
+        detail = f"Explicit validated authentication is configured on all detected {line_type} lines."
 
-        if local_auth or aaa_auth or (line_login and line_password):
-            continue
-
-        detail = (
-            f"{name}: no explicit authentication method "
-            "was found in the saved configuration."
-        )
-
-        if line_type == "con":
-            return result(rule_name, "FAIL", detail)
-
-        return result(
-            rule_name,
-            "MANUAL_REVIEW",
-            detail + " Confirm whether the AUX line is connected or used.",
-        )
-
-    return result(
-        rule_name,
-        "PASS",
-        f"Explicit authentication was found on all configured {line_type} lines.",
-    )
-
+    return result(rule_name, status, detail)
 
 
 def audit_local_users(config: dict) -> dict:
+    """Require every configured local username to use an accepted secret type."""
     usernames = [
         line for line in config["global"]
-        if re.match(r"^username\s+\S+", line, re.IGNORECASE)
+        if re.match(r"^username\\s+\\S+", line, re.IGNORECASE)
     ]
 
     if not usernames:
@@ -316,46 +403,67 @@ def audit_local_users(config: dict) -> dict:
             "No local username entries were found.",
         )
 
-    weak_hashes = [
-        line for line in usernames
-        if re.search(r"\bsecret\s+5\s+\S+", line, re.IGNORECASE)
-    ]
+    failures: list[str] = []
+    reviews: list[str] = []
+    accepted: list[str] = []
 
-    if weak_hashes:
-        return result(
-            "LOCAL_USER_SECRET",
-            "MANUAL_REVIEW",
-            "Type 5 password hashing was detected. Verify support for a stronger secret type.",
-        )
+    for line in usernames:
+        match = re.match(r"^username\\s+(\\S+)\\s+(.+)$", line, re.IGNORECASE)
+        if not match:
+            failures.append("an unparseable username entry was found")
+            continue
 
-    users_with_password = [
-        line for line in usernames
-        if re.search(r"\bpassword(?:\s+\d+)?\s+\S+", line, re.IGNORECASE)
-    ]
+        username, remainder = match.groups()
+        tokens = remainder.split()
+        secret_index = next((i for i, token in enumerate(tokens) if token.casefold() == "secret"), None)
+        password_index = next((i for i, token in enumerate(tokens) if token.casefold() == "password"), None)
 
-    if users_with_password:
+        if password_index is not None:
+            failures.append(f"{username}: uses a 'password' field instead of a 'secret' field")
+            continue
+
+        if secret_index is None:
+            failures.append(f"{username}: has no secret field")
+            continue
+
+        if secret_index + 1 >= len(tokens):
+            failures.append(f"{username}: secret field has no value")
+            continue
+
+        secret_type = tokens[secret_index + 1]
+        if secret_type.isdigit():
+            if secret_index + 2 >= len(tokens):
+                failures.append(f"{username}: secret type {secret_type} has no hash value")
+                continue
+            if secret_type in {"8", "9"}:
+                accepted.append(username)
+            elif secret_type == "5":
+                reviews.append(f"{username}: Type 5 (MD5) secret is legacy; migrate to Type 8 or 9 where supported")
+            elif secret_type == "0":
+                failures.append(f"{username}: Type 0 secret is stored in clear text")
+            else:
+                reviews.append(f"{username}: secret type {secret_type} is not recognized by this policy")
+        else:
+            reviews.append(f"{username}: secret type is not explicit; verify the device's IOS hashing behavior")
+
+    if failures:
         return result(
             "LOCAL_USER_SECRET",
             "FAIL",
-            "A local username uses a password field instead of a secret field.",
+            "; ".join(failures + reviews),
         )
 
-    users_with_secret = [
-        line for line in usernames
-        if re.search(r"\bsecret(?:\s+\d+)?\s+\S+", line, re.IGNORECASE)
-    ]
-
-    if users_with_secret:
+    if reviews:
         return result(
             "LOCAL_USER_SECRET",
-            "PASS",
-            "Local user entries use secret-based credentials. Password strength is not assessed.",
+            "MANUAL_REVIEW",
+            "; ".join(reviews),
         )
 
     return result(
         "LOCAL_USER_SECRET",
-        "MANUAL_REVIEW",
-        "Local user entries exist, but secret-based credentials were not confirmed.",
+        "PASS",
+        f"All {len(accepted)} local user account(s) use Type 8 or Type 9 secret hashes. Password strength and account necessity are not assessed.",
     )
 
 def audit_enable_secret(config: dict) -> dict:
@@ -630,12 +738,54 @@ def audit_trunks(config: dict) -> dict:
 
 
 
-def audit_snmp(config: dict) -> dict:
-    snmp_lines = [
-        line.lower() for line in config["all"]
-        if line.lower().startswith("snmp-server ")
-    ]
+def parse_snmp_user_output(output: str) -> list[dict]:
+    """Parse Cisco IOS 'show snmp user' output into user protocol records."""
+    records: list[dict] = []
+    current: dict | None = None
 
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        match = re.match(r"^User\\s+name\\s*:\\s*(.+)$", line, re.IGNORECASE)
+        if match:
+            if current is not None:
+                records.append(current)
+            current = {
+                "username": match.group(1).strip(),
+                "authentication_protocol": None,
+                "privacy_protocol": None,
+                "group": None,
+            }
+            continue
+
+        if current is None:
+            continue
+
+        for field, key in (
+            ("Authentication Protocol", "authentication_protocol"),
+            ("Privacy Protocol", "privacy_protocol"),
+            ("Privacy protocol", "privacy_protocol"),
+            ("Group-name", "group"),
+            ("Group name", "group"),
+        ):
+            field_match = re.match(rf"^{re.escape(field)}\\s*:\\s*(.*)$", line, re.IGNORECASE)
+            if field_match:
+                current[key] = field_match.group(1).strip()
+                break
+
+    if current is not None:
+        records.append(current)
+    return records
+
+
+def audit_snmp(config: dict, show_snmp_user_output: str | None = None) -> dict:
+    """Check community strings in config and SNMPv3 authPriv from live CLI evidence."""
+    snmp_lines = [
+        line.casefold() for line in config["all"]
+        if line.casefold().startswith("snmp-server ")
+    ]
     communities = [
         line for line in snmp_lines
         if line.startswith("snmp-server community ")
@@ -645,41 +795,73 @@ def audit_snmp(config: dict) -> dict:
         return result(
             "SNMP_SECURITY",
             "FAIL",
-            "SNMP community-based configuration was detected. Review and prefer SNMPv3 authPriv where SNMP is required.",
+            "SNMP community configuration (v1/v2c) was detected. Remove unused communities and use SNMPv3 authPriv where SNMP is required.",
         )
 
-    users = [
-        line for line in snmp_lines
-        if line.startswith("snmp-server user ")
-    ]
+    if not show_snmp_user_output or not show_snmp_user_output.strip():
+        if any(line.startswith("snmp-server user ") for line in snmp_lines):
+            detail = "SNMP user lines in running-config are not treated as proof of active SNMPv3 users. Capture 'show snmp user' and provide the output as audit/evidence/<device>.show-snmp-user.txt."
+        else:
+            detail = "No SNMP community was found, but SNMPv3 users cannot be confirmed from running-config. Capture 'show snmp user'; provide the output as audit/evidence/<device>.show-snmp-user.txt."
+        return result("SNMP_SECURITY", "MANUAL_REVIEW", detail)
 
-    if users:
-        secure_users = all(
-            re.search(r"\\bv3\\b", line)
-            and re.search(r"\\bauth\\b", line)
-            and re.search(r"\\bpriv\\b", line)
-            for line in users
+    users = parse_snmp_user_output(show_snmp_user_output)
+    if not users:
+        return result(
+            "SNMP_SECURITY",
+            "MANUAL_REVIEW",
+            "The supplied 'show snmp user' output contained no recognizable user records; verify the command output and IOS release.",
         )
 
-        if secure_users:
-            return result(
-                "SNMP_SECURITY",
-                "PASS",
-                "SNMPv3 user entries with authentication and privacy were detected.",
-            )
+    failures = []
+    reviews = []
+    for user in users:
+        username = user["username"]
+        auth = (user.get("authentication_protocol") or "").strip().casefold()
+        privacy = (user.get("privacy_protocol") or "").strip().casefold()
 
+        if not auth or not privacy:
+            reviews.append(f"{username}: authentication/privacy protocol fields are missing")
+            continue
+        if auth in {"none", "no authentication", "not configured"}:
+            failures.append(f"{username}: no SNMPv3 authentication protocol is active")
+            continue
+        if privacy in {"none", "no privacy", "not configured"}:
+            failures.append(f"{username}: no SNMPv3 privacy protocol is active")
+            continue
+        if not auth.startswith("sha"):
+            failures.append(f"{username}: authentication protocol '{auth}' is not an accepted SHA-family protocol")
+            continue
+        if not privacy.startswith("aes"):
+            failures.append(f"{username}: privacy protocol '{privacy}' is not an accepted AES-family protocol")
+            continue
+
+    if failures:
         return result(
             "SNMP_SECURITY",
             "FAIL",
-            "SNMP user entries do not all explicitly show SNMPv3 authentication and privacy.",
+            "; ".join(failures + reviews),
         )
+    if reviews:
+        return result("SNMP_SECURITY", "MANUAL_REVIEW", "; ".join(reviews))
 
     return result(
         "SNMP_SECURITY",
-        "MANUAL_REVIEW",
-        "No SNMP configuration was found. Confirm whether SNMP is required by the network monitoring policy.",
+        "PASS",
+        f"'show snmp user' confirms {len(users)} user(s) with SHA-family authentication and AES-family privacy (authPriv).",
     )
 
+
+def load_snmp_user_output(device: str, evidence_dir: Path | None = None) -> str | None:
+    """Read optional output captured from the live 'show snmp user' command."""
+    folder = evidence_dir or (ROOT / "audit" / "evidence")
+    path = folder / f"{device}.show-snmp-user.txt"
+    if not path.is_file():
+        return None
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 def audit_http_management(config: dict) -> dict:
     lines = [line.lower() for line in config["global"]]
@@ -794,10 +976,11 @@ def overall_status(results: list[dict]) -> str:
     return "PASS"
 
 
-def audit_device(path: Path) -> dict:
+def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     config = parse_ios_config(text)
     evidence = load_device_evidence(path.stem)
+    snmp_user_output = load_snmp_user_output(path.stem, snmp_evidence_dir)
 
     results = [
         audit_ssh_version(config),
@@ -805,10 +988,11 @@ def audit_device(path: Path) -> dict:
         audit_line_authentication(config, "con"),
         audit_line_authentication(config, "aux"),
         audit_local_users(config),
+        audit_aaa_configuration(config),
         audit_enable_secret(config),
         audit_management_vlan(config, path.stem, evidence),
         audit_trunks(config),
-        audit_snmp(config),
+        audit_snmp(config, snmp_user_output),
         audit_http_management(config),
         audit_logging(config),
         audit_acl(config),
@@ -830,6 +1014,9 @@ def audit_device(path: Path) -> dict:
         ),
         "evidence_type": (
             evidence.get("evidence_type") if evidence else None
+        ),
+        "snmp_user_output_file": (
+            f"{path.stem}.show-snmp-user.txt" if snmp_user_output is not None else None
         ),
         "overall_status": overall_status(results),
         "checks": results,
@@ -889,6 +1076,12 @@ def main() -> int:
         default=INPUT_DIR,
         help="Directory containing .cfg files.",
     )
+    parser.add_argument(
+        "--snmp-user-output-dir",
+        type=Path,
+        default=ROOT / "audit" / "evidence",
+        help="Directory containing <device>.show-snmp-user.txt files captured from live devices.",
+    )
     args = parser.parse_args()
 
     input_dir = args.input_dir.resolve()
@@ -910,7 +1103,7 @@ def main() -> int:
 
     for config_file in files:
         try:
-            report = audit_device(config_file)
+            report = audit_device(config_file, args.snmp_user_output_dir.resolve())
             all_reports.append(report)
 
             md_path = REPORT_DIR / f"{report['device']}-{timestamp}.md"

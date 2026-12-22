@@ -1,0 +1,13 @@
+---
+ansible_connection: ansible.netcommon.network_cli
+ansible_network_os: cisco.ios.ios
+ansible_port: 22
+ansible_user: "{{ vault_ansible_user }}"
+ansible_password: "{{ vault_ansible_password }}"
+ansible_become: true
+ansible_become_method: enable
+ansible_become_password: "{{ vault_enable_password | default(vault_ansible_password) }}"
+ansible_network_cli_ssh_type: paramiko
+ansible_connect_timeout: 30
+ansible_command_timeout: 45
+ansible_network_cli_retries: 2

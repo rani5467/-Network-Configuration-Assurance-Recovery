@@ -139,7 +139,7 @@ Ces fichiers ne contiennent pas les moteurs de sauvegarde, de conformité ou d�
 | GNS3 API | Découverte de topologie | Requête API |
 | Python Recovery Assistant | Génération d’un plan de retour | Commande CLI avec deux fichiers |
 
-La planification Oxidized n’est pas un ordonnanceur NCA-R. Aucun playbook Ansible ni déploiement automatique de configurations n’est recensé dans la version actuelle.
+La planification Oxidized n’est pas un ordonnanceur NCA-R. Aucun playbook Ansible ni déploiement automatique de configurations n’est recensé dans la version actuelle. La migration proposée et ses étapes sont documentées dans docs/ANSIBLE_BACKUP_MIGRATION.md ; ce document est une proposition et ne décrit pas une fonction déjà disponible.
 
 ## 10. Documentation
 
@@ -151,6 +151,7 @@ La planification Oxidized n’est pas un ordonnanceur NCA-R. Aucun playbook Ansi
 | docs/INSTALLATION.md | Installation et exécution |
 | docs/SECURITY_AND_VALIDATION.md | Règles, statuts, preuves et limites |
 | docs/PROJECT_STATUS.md | État de synchronisation, tests et points restant à vérifier |
+| docs/ANSIBLE_BACKUP_MIGRATION.md | Proposition de migration légère vers Ansible, Python et Git local ; architecture cible non encore implémentée |
 
 ## 11. Éléments à protéger et à exclure de Git
 

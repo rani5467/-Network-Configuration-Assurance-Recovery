@@ -238,7 +238,7 @@ def device_configuration_history(
     except DeviceNotManagedError as error:
         raise HTTPException(
             status_code=404,
-            detail="Device is not managed by Oxidized.",
+            detail="Device is not managed by NCA-R backup inventory.",
         ) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
@@ -272,7 +272,7 @@ def device_configuration_diff(
     except DeviceNotManagedError as error:
         raise HTTPException(
             status_code=404,
-            detail="Device is not managed by Oxidized.",
+            detail="Device is not managed by NCA-R backup inventory.",
         ) from error
 
     except ValueError as error:
@@ -357,7 +357,7 @@ def assurance_run():
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         raise HTTPException(
             status_code=503,
-            detail="Validation could not be completed. Check Intent, Oxidized and server logs.",
+            detail="Validation could not be completed. Check Intent, Ansible inventory, credentials and server logs.",
         ) from error
 
 

@@ -1,8 +1,9 @@
-# Conception et mise en œuvre d’une solution intégrée d’automatisation de la sauvegarde, du contrôle de conformité et de l’audit de sécurité des configurations réseau, avec assistance à la restauration
+# Conception et mise en œuvre d’une solution intégrée de gestion et d’assurance des configurations des équipements réseau Cisco
 
-**Mémoire de fin de formation — BTS ASRI (Algérie)**  
+**Sous-titre : Sauvegarde automatisée, contrôle de conformité, audit de sécurité et assistance à la restauration**  
+**Mémoire de fin de formation pour l’obtention du diplôme de Technicien Supérieur — spécialité BTS ASRI**  
 **Nom technique du prototype : NCA-R — Network Configuration Assurance & Recovery**  
-**Intitulé académique proposé à faire valider par l’encadreur et l’établissement.**
+**Intitulé proposé à faire valider par l’encadreur et l’établissement.**
 
 ---
 

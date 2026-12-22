@@ -12,7 +12,8 @@ Ce document distingue :
 
 Intitulé proposé :
 
-**Conception et mise en œuvre d’une solution intégrée d’automatisation de la sauvegarde, du contrôle de conformité et de l’audit de sécurité des configurations réseau, avec assistance à la restauration.**
+**Conception et mise en œuvre d’une solution intégrée de gestion et d’assurance des configurations des équipements réseau Cisco.**  
+Sous-titre : *Sauvegarde automatisée, contrôle de conformité, audit de sécurité et assistance à la restauration.*
 
 Nom technique du prototype : NCA-R (Network Configuration Assurance & Recovery).
 

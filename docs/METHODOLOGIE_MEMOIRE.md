@@ -2,13 +2,26 @@
 
 ## Intitulé académique proposé
 
-**Conception et mise en œuvre d’une solution intégrée d’automatisation de la sauvegarde, du contrôle de conformité et de l’audit de sécurité des configurations réseau, avec assistance à la restauration.**
+**Conception et mise en œuvre d’une solution intégrée de gestion et d’assurance des configurations des équipements réseau Cisco**  
+*Sous-titre : Sauvegarde automatisée, contrôle de conformité, audit de sécurité et assistance à la restauration.*
 
 Nom technique du prototype : **NCA-R — Network Configuration Assurance & Recovery**.
 
 Cet intitulé met l’accent sur les problèmes d’administration réseau traités. Il ne présente pas le projet comme un simple site Web. Il tient également compte du fait que la collecte périodique des configurations est assurée par un outil externe (Oxidized), tandis que les fonctions de conformité, d’audit, de comparaison et de récupération assistée sont réalisées dans NCA-R.
 
 **À faire valider par l’encadreur :** l’intitulé final, le périmètre exact des équipements, le contexte de l’entreprise ou du laboratoire et le plan imposé par l’établissement. Ce document propose une démarche adaptée à un mémoire pratique BTS ASRI ; il ne prétend pas reproduire un formulaire réglementaire national unique.
+
+## Repères de méthodologie en contexte algérien
+
+Il n’existe pas, dans les sources publiques consultées pour ce dépôt, de titre unique qui serait obligatoire pour tous les mémoires de fin de formation BTS ASRI. Les canevas peuvent dépendre de l’INSFP, de la spécialité, de l’encadreur et de l’établissement d’accueil. Le modèle de page de garde doit donc être demandé à l’institut.
+
+Les repères méthodologiques retenus ici reprennent une démarche de mémoire professionnel décrite dans un support attribué à l’INPFP : observation du terrain, question de départ, exploration documentaire et entretiens, formulation de la problématique, hypothèses, observation/collecte d’informations, analyse, pistes d’action et conclusion. Un cours universitaire algérien sur le rapport et le mémoire rappelle également que le document doit exposer un véritable sujet, ses analyses et ses conclusions, et non porter seulement le titre générique « rapport de stage ».
+
+**Références pédagogiques consultées :**
+- [Le mémoire professionnel — support attribué à l’INPFP (2010)](https://amar-constantine.e-monsite.com/pages/programme-1ere-annee/methodologie-du-memoire-professionnel/le-memoire-professionnel-i-n-p-f-p-2010.html)
+- [Université des Sciences et de la Technologie d’Oran — Chapitre VII : Rédiger un rapport](https://www.univ-usto.dz/images/coursenligne/TEC_HB.pdf)
+
+Ces références servent de repères pédagogiques, et non de texte réglementaire spécifique au BTS ASRI. La validation finale revient à l’encadreur et à l’établissement.
 
 ## 1. Contexte et justification
 

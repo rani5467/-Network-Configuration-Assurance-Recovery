@@ -1,0 +1,28 @@
+---
+backup:
+  interval_minutes: 60
+  stale_after_minutes: 90
+  connect_timeout_seconds: 30
+  command_timeout_seconds: 45
+  retries: 2
+  serial: 1
+
+audit:
+  vty_max_idle_seconds: 600
+  management_vlan: 99
+  trunk_allowed_vlans:
+    - 10
+    - 20
+    - 99
+    - 999
+  local_user_secret_types:
+    - 8
+    - 9
+  legacy_secret_type_5: MANUAL_REVIEW
+  snmpv3:
+    require_authentication: true
+    require_privacy: true
+    authentication_prefixes:
+      - SHA
+    privacy_prefixes:
+      - AES

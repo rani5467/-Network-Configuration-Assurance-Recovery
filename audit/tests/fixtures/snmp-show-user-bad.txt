@@ -1,0 +1,14 @@
+Router#show snmp user
+User name: legacy-monitor
+Engine ID: 80000009030000A38EB6F800
+storage-type: nonvolatile active
+Authentication Protocol: MD5
+Privacy Protocol: DES
+Group-name: NCA-READ
+
+User name: no-privacy
+Engine ID: 80000009030000A38EB6F800
+storage-type: nonvolatile active
+Authentication Protocol: SHA
+Privacy Protocol: None
+Group-name: NCA-READ

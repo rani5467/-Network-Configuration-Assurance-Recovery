@@ -241,7 +241,7 @@ def _aaa_login_method_lists(config: dict) -> dict[str, list[str]]:
     method_lists: dict[str, list[str]] = {}
     for line in config["global"]:
         match = re.match(
-            r"^aaa\\s+authentication\\s+login\\s+(\\S+)\\s+(.+)$",
+            r"^aaa\s+authentication\s+login\s+(\S+)\s+(.+)$",
             line,
             re.IGNORECASE,
         )
@@ -358,7 +358,7 @@ def audit_line_authentication(config: dict, line_type: str) -> dict:
     matches = [
         (name, commands)
         for name, commands in config["sections"].items()
-        if re.fullmatch(rf"line\\s+{line_type}\\s+\\d+", name, re.IGNORECASE)
+        if re.fullmatch(rf"line\s+{line_type}\s+\\d+", name, re.IGNORECASE)
     ]
     rule_name = f"{line_type.upper()}_AUTHENTICATION"
 
@@ -393,7 +393,7 @@ def audit_local_users(config: dict) -> dict:
     """Require every configured local username to use an accepted secret type."""
     usernames = [
         line for line in config["global"]
-        if re.match(r"^username\\s+\\S+", line, re.IGNORECASE)
+        if re.match(r"^username\s+\S+", line, re.IGNORECASE)
     ]
 
     if not usernames:
@@ -408,7 +408,7 @@ def audit_local_users(config: dict) -> dict:
     accepted: list[str] = []
 
     for line in usernames:
-        match = re.match(r"^username\\s+(\\S+)\\s+(.+)$", line, re.IGNORECASE)
+        match = re.match(r"^username\s+(\S+)\s+(.+)$", line, re.IGNORECASE)
         if not match:
             failures.append("an unparseable username entry was found")
             continue
@@ -748,7 +748,7 @@ def parse_snmp_user_output(output: str) -> list[dict]:
         if not line:
             continue
 
-        match = re.match(r"^User\\s+name\\s*:\\s*(.+)$", line, re.IGNORECASE)
+        match = re.match(r"^User\s+name\s*:\s*(.+)$", line, re.IGNORECASE)
         if match:
             if current is not None:
                 records.append(current)
@@ -770,7 +770,7 @@ def parse_snmp_user_output(output: str) -> list[dict]:
             ("Group-name", "group"),
             ("Group name", "group"),
         ):
-            field_match = re.match(rf"^{re.escape(field)}\\s*:\\s*(.*)$", line, re.IGNORECASE)
+            field_match = re.match(rf"^{re.escape(field)}\s*:\s*(.*)$", line, re.IGNORECASE)
             if field_match:
                 current[key] = field_match.group(1).strip()
                 break

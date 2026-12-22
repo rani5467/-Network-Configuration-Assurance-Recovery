@@ -74,7 +74,10 @@ function renderInventory(data) {
     row.append(makeElement("td", "device-cell", device.device_id));
     row.append(makeElement("td", "", device.inventory_hostname || device.device_id));
     const statusCell = makeElement("td");
-    statusCell.append(makeStatus(device.backup_status));
+    const displayStatus = device.backup_status === "SUCCESS" && device.freshness?.status === "STALE"
+      ? "STALE"
+      : device.backup_status;
+    statusCell.append(makeStatus(displayStatus));
     row.append(statusCell);
     row.append(makeElement("td", "", device.version_count ?? 0));
 

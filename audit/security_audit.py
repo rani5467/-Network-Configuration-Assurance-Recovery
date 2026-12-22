@@ -358,7 +358,7 @@ def audit_line_authentication(config: dict, line_type: str) -> dict:
     matches = [
         (name, commands)
         for name, commands in config["sections"].items()
-        if re.fullmatch(rf"line\s+{line_type}\s+\\d+", name, re.IGNORECASE)
+        if re.fullmatch(rf"line\s+{line_type}\s+\d+", name, re.IGNORECASE)
     ]
     rule_name = f"{line_type.upper()}_AUTHENTICATION"
 

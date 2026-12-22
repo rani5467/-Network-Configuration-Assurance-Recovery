@@ -82,8 +82,7 @@ def _run(command: list[str], *, timeout: int, env: dict | None = None,
 
 
 def _inventory_hosts(inventory: Path, *, runner: Callable,
-                     vault_password_file: Path | None = None,
-                     ask_vault_pass: bool = False) -> list[str]:
+                     vault_password_file: Path | None = None) -> list[str]:
     if not inventory.is_file():
         raise BackupError(
             f"Ansible inventory not found: {inventory}. Copy lab.example.yml to lab.yml and edit it."
@@ -91,8 +90,6 @@ def _inventory_hosts(inventory: Path, *, runner: Callable,
     command = ["ansible-inventory", "-i", str(inventory), "--list"]
     if vault_password_file:
         command.extend(["--vault-password-file", str(vault_password_file.resolve())])
-    elif ask_vault_pass:
-        command.append("--ask-vault-pass")
     result = _run(command, timeout=30, runner=runner)
     if result.returncode != 0:
         raise BackupError("Ansible could not parse the inventory. Check the YAML and group_vars.")
@@ -239,7 +236,6 @@ def run_backup(
     data_dir: Path = DEFAULT_DATA_DIR,
     limit: str | None = None,
     vault_password_file: Path | None = None,
-    ask_vault_pass: bool = False,
     run_audit: bool = True,
     runner: Callable = subprocess.run,
     now: datetime | None = None,
@@ -252,8 +248,6 @@ def run_backup(
 
     if not playbook.is_file():
         raise BackupError(f"Ansible playbook not found: {playbook}")
-    if ask_vault_pass and vault_password_file:
-        raise BackupError("Use either --ask-vault-pass or --vault-password-file, not both.")
     if vault_password_file and not Path(vault_password_file).is_file():
         raise BackupError("Vault password file does not exist.")
 
@@ -262,7 +256,6 @@ def run_backup(
         inventory,
         runner=runner,
         vault_password_file=Path(vault_password_file) if vault_password_file else None,
-        ask_vault_pass=ask_vault_pass,
     )
     hosts = _select_hosts(all_hosts, limit)
     timestamp_dt = now or utc_now()
@@ -294,8 +287,6 @@ def run_backup(
     ]
     if vault_password_file:
         command.extend(["--vault-password-file", str(Path(vault_password_file).resolve())])
-    elif ask_vault_pass:
-        command.append("--ask-vault-pass")
 
     playbook_result = _run(command, timeout=900, env=env, runner=runner)
     ansible_return_code = playbook_result.returncode
@@ -426,7 +417,6 @@ def main() -> int:
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--limit", help="Comma-separated device list, e.g. R1 or R1,SW1.")
     parser.add_argument("--vault-password-file", type=Path)
-    parser.add_argument("--ask-vault-pass", action="store_true")
     parser.add_argument("--skip-audit", action="store_true")
     args = parser.parse_args()
 
@@ -438,7 +428,6 @@ def main() -> int:
             data_dir=args.data_dir,
             limit=args.limit,
             vault_password_file=args.vault_password_file,
-            ask_vault_pass=args.ask_vault_pass,
             run_audit=not args.skip_audit,
         )
     except BackupError as error:

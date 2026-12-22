@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NCA-R | Configuration Assurance</title>
+  <link rel="stylesheet" href="/static/css/devices.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/assurance.css">
+  <script src="/static/js/assurance.js" defer></script>
+</head>
+<body>
+{% set active_page = "assurance" %}
+{% include "_sidebar.html" %}
+
+<div class="assurance-app">
+  <header class="assurance-header">
+    <div>
+      <div class="assurance-breadcrumb">NCA-R / CONFIGURATION MANAGEMENT / ASSURANCE</div>
+      <h1>Configuration Assurance</h1>
+      <p>Validate saved Cisco configurations against Network Intent.</p>
+    </div>
+    <div class="assurance-actions">
+      <span id="assurance-status">Loading reports...</span>
+      <button id="run-validation" type="button">Run Validation</button>
+    </div>
+  </header>
+
+  <section class="assurance-source">
+    <strong>Validation source</strong>
+    <span>Oxidized Git saved configurations</span>
+    <span class="source-separator">·</span>
+    <strong>Expected state</strong>
+    <span>Network Intent</span>
+    <span class="source-separator">·</span>
+    <strong>Rules</strong>
+    <span>NET-004 / NET-005 / NET-006</span>
+  </section>
+
+  <section class="assurance-metrics">
+    <article><span>Total checks</span><strong id="assurance-total">—</strong></article>
+    <article><span>PASS</span><strong id="assurance-pass">—</strong></article>
+    <article><span>FAIL</span><strong id="assurance-fail">—</strong></article>
+    <article><span>Manual review</span><strong id="assurance-review">—</strong></article>
+    <article><span>Unknown</span><strong id="assurance-unknown">—</strong></article>
+  </section>
+
+  <section class="assurance-panel">
+    <div class="assurance-panel-heading">
+      <div>
+        <h2>Latest validation run</h2>
+        <p id="assurance-report-meta">No report loaded.</p>
+      </div>
+      <span id="assurance-report-state" class="assurance-tag">NO DATA</span>
+    </div>
+    <div class="assurance-evidence" id="assurance-evidence">
+      Select Run Validation to inspect the latest saved configurations.
+    </div>
+  </section>
+
+  <section class="assurance-panel">
+    <div class="assurance-panel-heading">
+      <div>
+        <h2>Validation findings</h2>
+        <p>Each result is linked to a device, interface, rule and configuration evidence.</p>
+      </div>
+      <span id="assurance-result-count" class="assurance-tag">0 RESULTS</span>
+    </div>
+    <div class="assurance-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>RULE</th>
+            <th>DEVICE</th>
+            <th>INTERFACE</th>
+            <th>STATUS</th>
+            <th>EXPECTED</th>
+            <th>OBSERVED</th>
+            <th>DETAIL</th>
+          </tr>
+        </thead>
+        <tbody id="assurance-results">
+          <tr><td colspan="7">No validation results loaded.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="assurance-panel">
+    <div class="assurance-panel-heading">
+      <div>
+        <h2>Run history</h2>
+        <p>Previously generated validation reports.</p>
+      </div>
+      <button id="refresh-assurance-history" type="button">Refresh history</button>
+    </div>
+    <div class="assurance-history-wrap">
+      <table>
+        <thead>
+          <tr><th>REPORT</th><th>DATE</th><th>GIT REVISION</th><th>CHECKS</th><th>ACTION</th></tr>
+        </thead>
+        <tbody id="assurance-history">
+          <tr><td colspan="5">Loading report history...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="assurance-disclaimer">
+    Results evaluate saved configurations, not live operational interface state.
+    PASS applies only to the listed rules and scope; it does not certify the entire device as secure.
+  </p>
+
+  <footer class="assurance-footer">
+    NCA-R · Network Configuration Assurance &amp; Recovery
+    <span id="assurance-updated">Data not loaded</span>
+  </footer>
+</div>
+</body>
+</html>

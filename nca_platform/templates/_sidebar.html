@@ -1,0 +1,26 @@
+<aside class="nca-sidebar">
+  <div class="nca-brand">
+    <div class="nca-brand-icon">N</div>
+    <div><strong>NCA-R</strong><span>NETWORK ASSURANCE</span></div>
+  </div>
+
+  <div class="nca-nav-label">WORKSPACE</div>
+  <nav class="nca-nav">
+    <a class="nca-nav-link {% if active_page == 'overview' %}active{% endif %}" href="/">◈ Overview</a>
+    <a class="nca-nav-link {% if active_page == 'topology' %}active{% endif %}" href="/topology">⌘ Network Topology</a>
+    <a class="nca-nav-link {% if active_page == 'devices' %}active{% endif %}" href="/devices">▦ Devices</a>
+  </nav>
+
+  <div class="nca-nav-label">CONFIGURATION MANAGEMENT</div>
+  <nav class="nca-nav">
+    <a class="nca-nav-link {% if active_page == 'backups' %}active{% endif %}" href="/backups">◷ Backups</a>
+    <a class="nca-nav-link {% if active_page == 'assurance' %}active{% endif %}" href="/assurance">⌁ Assurance</a>
+    <span class="nca-nav-link planned">▤ Reports <small>Planned</small></span>
+    <span class="nca-nav-link planned">⟳ Recovery <small>Planned</small></span>
+  </nav>
+
+  <div class="nca-sidebar-bottom">
+    <span class="nca-server-indicator"></span>
+    <div><strong>Local Lab</strong><span>Debian 12 · NCA-R v0.1</span></div>
+  </div>
+</aside>

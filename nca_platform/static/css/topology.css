@@ -1,0 +1,375 @@
+:root {
+    color-scheme: dark;
+    --bg: #0b1120;
+    --panel: #111a2b;
+    --panel-soft: #162237;
+    --border: #26354b;
+    --text: #e7edf7;
+    --muted: #94a3b8;
+    --blue: #60a5fa;
+    --green: #34d399;
+    --orange: #fbbf24;
+    --red: #f87171;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, sans-serif;
+}
+
+button {
+    font: inherit;
+}
+
+.topology-app {
+    max-width: 1700px;
+    margin: auto;
+    padding: 28px;
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 26px;
+}
+
+.topbar a {
+    color: var(--blue);
+    text-decoration: none;
+    font-size: 13px;
+}
+
+.topbar h1 {
+    margin: 12px 0 4px;
+    font-size: 28px;
+}
+
+.topbar p,
+.panel-heading p {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 5px 0;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+button {
+    background: #1e3a5f;
+    color: white;
+    border: 1px solid #31577f;
+    padding: 10px 17px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #28517e;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.summary-grid article {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 17px;
+}
+
+.summary-grid article span {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.summary-grid article strong {
+    display: block;
+    font-size: 27px;
+    margin-top: 8px;
+}
+
+.topology-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
+    align-items: start;
+}
+
+.canvas-panel,
+.details-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    min-width: 0;
+}
+
+.canvas-panel {
+    padding: 20px;
+}
+
+.details-panel {
+    padding: 20px;
+    min-height: 360px;
+}
+
+.panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.panel-heading h2,
+.details-panel h2 {
+    margin: 0;
+    font-size: 17px;
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 13px;
+    font-size: 11px;
+}
+
+.legend span::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+
+.legend .matched::before { background: var(--green); }
+.legend .extra::before { background: var(--blue); }
+.legend .missing::before { background: var(--red); }
+
+.canvas-scroll {
+    overflow: auto;
+    margin-top: 18px;
+    background: #0d1728;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+#topology-canvas {
+    display: block;
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+}
+
+.topology-link {
+    stroke-width: 3;
+    fill: none;
+    cursor: pointer;
+}
+
+.topology-link.matched { stroke: var(--green); }
+.topology-link.discovered-only {
+    stroke: var(--blue);
+    stroke-dasharray: 8 6;
+}
+.topology-link.missing {
+    stroke: var(--red);
+    stroke-dasharray: 5 6;
+}
+
+.topology-link.selected {
+    stroke-width: 6;
+}
+
+.link-label {
+    fill: #cbd5e1;
+    font-size: 11px;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: #0d1728;
+    stroke-width: 5px;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.topology-node {
+    cursor: pointer;
+    outline: none;
+}
+
+.node-box {
+    fill: #17263c;
+    stroke: #40536d;
+    stroke-width: 1.5;
+    rx: 10;
+}
+
+.topology-node.managed .node-box {
+    stroke: #3b82f6;
+}
+
+.topology-node.server .node-box {
+    stroke: #a78bfa;
+}
+
+.topology-node.endpoint .node-box {
+    stroke: #64748b;
+}
+
+.topology-node.selected .node-box,
+.topology-node:focus .node-box {
+    stroke: #f8fafc;
+    stroke-width: 3;
+}
+
+.node-name {
+    fill: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.node-meta {
+    fill: var(--muted);
+    font-size: 10px;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.node-runtime {
+    fill: var(--green);
+    font-size: 9px;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.node-runtime.stopped { fill: var(--orange); }
+
+.message {
+    color: var(--muted);
+    font-size: 12px;
+    min-height: 18px;
+}
+
+#details-hint {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.detail-section {
+    border-top: 1px solid var(--border);
+    padding: 13px 0;
+}
+
+.detail-section h3 {
+    font-size: 12px;
+    color: var(--blue);
+    margin: 0 0 10px;
+}
+
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    font-size: 12px;
+}
+
+.detail-row span { color: var(--muted); }
+.detail-row strong {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.port-list {
+    display: grid;
+    gap: 8px;
+}
+
+.port-item {
+    background: var(--panel-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+}
+
+.port-item strong { font-size: 12px; }
+.port-item p {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+    margin: 5px 0 0;
+}
+
+.status-tag {
+    display: inline-block;
+    padding: 4px 7px;
+    border-radius: 5px;
+    background: #25364c;
+    color: #cbd5e1;
+    font-size: 10px;
+}
+
+.status-tag.success { color: var(--green); }
+.status-tag.warning { color: var(--orange); }
+.status-tag.danger { color: var(--red); }
+
+footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    color: var(--muted);
+    font-size: 11px;
+    padding: 20px 3px;
+}
+
+@media (max-width: 1050px) {
+    .topology-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .details-panel { min-height: 250px; }
+}
+
+@media (max-width: 700px) {
+    .topology-app { padding: 15px; }
+    .topbar { align-items: flex-start; flex-direction: column; }
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    footer { flex-direction: column; }
+}
+
+.device-open-link {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 10px 13px;
+    border: 1px solid #31577f;
+    border-radius: 8px;
+    background: #1e3a5f;
+    color: #e7edf7;
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.device-open-link:hover {
+    background: #28517e;
+}

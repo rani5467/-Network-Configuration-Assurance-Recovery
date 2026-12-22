@@ -66,3 +66,4 @@ Thumbs.db
 # Runtime data
 logs/
 /intent/network_intent.json
+/nca_platform/config/device_mapping.local.json

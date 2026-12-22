@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NCA-R | Network Topology</title>
+    <link rel="stylesheet" href="/static/css/topology.css">
+    <script src="/static/js/topology.js" defer></script>
+    <link rel="stylesheet" href="/static/css/shell.css">
+</head>
+<body>
+{% set active_page = "topology" %}
+{% include "_sidebar.html" %}
+<div class="topology-app">
+
+    <header class="topbar">
+        <div>
+            <a href="/">← NCA-R Dashboard</a>
+            <h1>Network Topology</h1>
+            <p>LAN network · GNS3 discovery and Intent reconciliation</p>
+        </div>
+        <div class="toolbar">
+            <span id="data-status">Loading topology...</span>
+            <button id="refresh-topology">Refresh</button>
+        </div>
+    </header>
+
+    <section class="summary-grid">
+        <article><span>Nodes</span><strong id="count-nodes">—</strong></article>
+        <article><span>Ports</span><strong id="count-ports">—</strong></article>
+        <article><span>Matched links</span><strong id="count-matched">—</strong></article>
+        <article><span>Discovered only</span><strong id="count-extra">—</strong></article>
+        <article><span>Missing links</span><strong id="count-missing">—</strong></article>
+    </section>
+
+    <main class="topology-layout">
+        <section class="canvas-panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Topology Map</h2>
+                    <p>Select a device or link to inspect its details.</p>
+                </div>
+                <div class="legend">
+                    <span class="matched">Matched</span>
+                    <span class="extra">Discovered only</span>
+                    <span class="missing">Missing</span>
+                </div>
+            </div>
+
+            <div class="canvas-scroll">
+                <svg id="topology-canvas"
+                     viewBox="0 0 900 650"
+                     role="img"
+                     aria-label="Interactive network topology">
+                </svg>
+            </div>
+
+            <p id="topology-message" class="message">
+                Waiting for topology data...
+            </p>
+        </section>
+
+        <aside class="details-panel">
+            <h2 id="details-title">Network details</h2>
+            <p id="details-hint">
+                Select a node or link on the map.
+            </p>
+            <div id="details-content"></div>
+        </aside>
+    </main>
+
+    <footer>
+        NCA-R · Network Configuration Assurance &amp; Recovery
+        <span id="last-updated">Data not loaded</span>
+    </footer>
+</div>
+</body>
+</html>

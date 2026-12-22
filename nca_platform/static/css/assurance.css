@@ -1,0 +1,152 @@
+.assurance-app {
+  margin-left: 245px;
+  padding: 30px 34px;
+  color: #e8eef8;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.assurance-header,
+.assurance-panel-heading,
+.assurance-actions,
+.assurance-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.assurance-header { margin-bottom: 22px; }
+.assurance-breadcrumb {
+  color: #8192aa;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+.assurance-header h1 { margin: 10px 0 5px; font-size: 28px; }
+.assurance-header p,
+.assurance-panel-heading p { margin: 5px 0; color: #94a3b8; font-size: 12px; }
+.assurance-actions { color: #94a3b8; font-size: 12px; }
+.assurance-app button {
+  padding: 10px 15px;
+  border: 1px solid #31577f;
+  border-radius: 8px;
+  color: white;
+  background: #1e3a5f;
+  cursor: pointer;
+}
+.assurance-app button:hover { background: #28517e; }
+.assurance-app button:disabled { opacity: .5; cursor: wait; }
+.assurance-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 13px 16px;
+  background: #111a2b;
+  border: 1px solid #26354b;
+  border-radius: 9px;
+  color: #aab8ca;
+  font-size: 11px;
+}
+.assurance-source strong { color: #8fc4ff; }
+.source-separator { color: #52647c; }
+.assurance-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 17px;
+}
+.assurance-metrics article,
+.assurance-panel {
+  min-width: 0;
+  background: #111a2b;
+  border: 1px solid #26354b;
+  border-radius: 11px;
+}
+.assurance-metrics article { padding: 16px; }
+.assurance-metrics article span { color: #94a3b8; font-size: 11px; }
+.assurance-metrics article strong { display: block; margin-top: 8px; font-size: 25px; }
+.assurance-panel { padding: 19px; margin-bottom: 17px; }
+.assurance-panel-heading { margin-bottom: 15px; }
+.assurance-panel-heading h2 { margin: 0; font-size: 16px; }
+.assurance-tag {
+  padding: 6px 9px;
+  border: 1px solid #34465f;
+  border-radius: 6px;
+  color: #aab8ca;
+  font-size: 10px;
+}
+.assurance-tag.success { color: #34d399; border-color: #23644f; }
+.assurance-tag.warning { color: #fbbf24; border-color: #6b5424; }
+.assurance-tag.danger { color: #f87171; border-color: #713b46; }
+.assurance-evidence {
+  padding: 14px;
+  border-radius: 8px;
+  background: #162237;
+  color: #aab8ca;
+  font: 11px/1.7 "Cascadia Code", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.assurance-table-wrap,
+.assurance-history-wrap { overflow-x: auto; }
+.assurance-app table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.assurance-app th {
+  padding: 12px 9px;
+  background: #162237;
+  color: #94a3b8;
+  text-align: left;
+  font-size: 9px;
+  letter-spacing: .07em;
+  white-space: nowrap;
+}
+.assurance-app td {
+  padding: 12px 9px;
+  border-bottom: 1px solid #26354b;
+  vertical-align: top;
+}
+.assurance-status-badge {
+  display: inline-block;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: #25364c;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.assurance-status-badge.pass { color: #34d399; }
+.assurance-status-badge.fail { color: #f87171; }
+.assurance-status-badge.manual_review,
+.assurance-status-badge.unknown,
+.assurance-status-badge.unsupported { color: #fbbf24; }
+.assurance-status-badge.not_applicable { color: #aab8ca; }
+.rule-cell { color: #8fc4ff; font-weight: 700; white-space: nowrap; }
+.value-cell { max-width: 190px; overflow-wrap: anywhere; }
+.detail-cell { min-width: 260px; color: #aab8ca; line-height: 1.55; }
+.report-name { min-width: 235px; overflow-wrap: anywhere; }
+.revision-cell { max-width: 160px; overflow-wrap: anywhere; }
+.history-open { padding: 6px 10px !important; font-size: 10px; }
+.assurance-empty,
+.assurance-error { color: #94a3b8; padding: 16px !important; }
+.assurance-error { color: #f87171; }
+.assurance-disclaimer {
+  margin: 12px 0;
+  color: #8797ad;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.assurance-footer {
+  margin-top: 20px;
+  color: #8797ad;
+  font-size: 10px;
+}
+.assurance-actions .error { color: #f87171; }
+@media(max-width: 1100px) {
+  .assurance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media(max-width: 900px) {
+  .assurance-app { margin-left: 0; padding: 22px 16px; }
+}
+@media(max-width: 600px) {
+  .assurance-header,
+  .assurance-panel-heading,
+  .assurance-footer { align-items: flex-start; flex-direction: column; }
+  .assurance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

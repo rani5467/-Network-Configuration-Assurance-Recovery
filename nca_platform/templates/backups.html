@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NCA-R | Configuration Backups</title>
+  <link rel="stylesheet" href="/static/css/devices.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/backups.css">
+  <script src="/static/js/backups.js" defer></script>
+</head>
+<body>
+{% set active_page = "backups" %}
+{% include "_sidebar.html" %}
+
+<div class="backups-app">
+  <header class="backups-header">
+    <div>
+      <div class="backups-breadcrumb">NCA-R / CONFIGURATION MANAGEMENT / BACKUPS</div>
+      <h1>Configuration Backups</h1>
+      <p>Oxidized Git backup coverage, configuration history and version comparison.</p>
+    </div>
+    <div class="backups-toolbar">
+      <span id="backup-data-status">Loading backup inventory...</span>
+      <button id="refresh-backups" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <section class="backup-metrics">
+    <article><span>Managed devices</span><strong id="backup-managed">—</strong></article>
+    <article><span>Backups available</span><strong id="backup-available">—</strong></article>
+    <article><span>Backups missing</span><strong id="backup-missing">—</strong></article>
+    <article><span>Total saved versions</span><strong id="backup-versions">—</strong></article>
+  </section>
+
+  <main class="backups-layout">
+    <section class="backup-panel">
+      <div class="backup-panel-heading">
+        <div>
+          <h2>Backup inventory</h2>
+          <p>Data is read from the Oxidized Git repository.</p>
+        </div>
+      </div>
+      <div class="backup-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>DEVICE</th>
+              <th>OXIDIZED NODE</th>
+              <th>BACKUP</th>
+              <th>VERSIONS</th>
+              <th>LATEST CHANGE</th>
+            </tr>
+          </thead>
+          <tbody id="backup-device-rows">
+            <tr><td colspan="5">Loading backup inventory...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="backup-inventory-message" class="backup-message"></p>
+    </section>
+
+    <section class="backup-panel">
+      <div class="backup-panel-heading">
+        <div>
+          <h2 id="history-title">Configuration history</h2>
+          <p id="history-subtitle">Select a managed device above.</p>
+        </div>
+        <span id="history-count" class="backup-tag">—</span>
+      </div>
+
+      <div class="history-summary" id="history-summary">
+        <p class="backup-empty">No device selected.</p>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+
+    <section class="backup-panel comparison-panel">
+      <div class="backup-panel-heading">
+        <div>
+          <h2>Version comparison</h2>
+          <p>Compare two saved versions of the selected device.</p>
+        </div>
+        <span class="backup-tag">READ ONLY</span>
+      </div>
+
+      <div class="compare-controls">
+        <label>
+          Base version
+          <select id="compare-from" disabled>
+            <option value="">Select base version</option>
+          </select>
+        </label>
+        <label>
+          Target version
+          <select id="compare-to" disabled>
+            <option value="">Select target version</option>
+          </select>
+        </label>
+        <button id="compare-versions" type="button" disabled>Compare versions</button>
+      </div>
+
+      <div id="compare-status" class="backup-message">
+        Select a device with at least two saved versions.
+      </div>
+
+      <div id="compare-summary" class="compare-summary" hidden></div>
+      <pre id="configuration-diff" class="configuration-diff" hidden></pre>
+      <p class="security-note">
+        The comparison endpoint applies secret redaction before returning differences.
+        Raw configuration files are not displayed by this page.
+      </p>
+    </section>
+  </main>
+
+  <footer class="backups-footer">
+    NCA-R · Network Configuration Assurance &amp; Recovery
+    <span id="backup-last-updated">Data not loaded</span>
+  </footer>
+</div>
+</body>
+</html>

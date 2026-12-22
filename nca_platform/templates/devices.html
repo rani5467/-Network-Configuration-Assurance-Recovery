@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NCA-R | Device Management</title>
+    <link rel="stylesheet" href="/static/css/devices.css">
+    <script src="/static/js/devices.js" defer></script>
+    <link rel="stylesheet" href="/static/css/shell.css">
+</head>
+<body>
+{% set active_page = "devices" %}
+{% include "_sidebar.html" %}
+<div class="devices-app">
+
+    <header class="topbar">
+        <div>
+            <a href="/">← NCA-R Dashboard</a>
+            <h1>Device Management</h1>
+            <p>Unified inventory, configuration history and assurance.</p>
+        </div>
+        <div class="toolbar">
+            <span id="data-status">Loading inventory...</span>
+            <button id="refresh-devices">Refresh</button>
+        </div>
+    </header>
+
+    <section class="summary-grid">
+        <article><span>Total devices</span><strong id="total-devices">—</strong></article>
+        <article><span>Network devices</span><strong id="network-devices">—</strong></article>
+        <article><span>Infrastructure servers</span><strong id="infrastructure-servers">—</strong></article>
+        <article><span>Available backups</span><strong id="available-backups">—</strong></article>
+    </section>
+
+    <main class="devices-layout">
+        <section class="inventory-panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Device inventory</h2>
+                    <p>Select a device to inspect its information.</p>
+                </div>
+                <input id="device-search" type="search"
+                       placeholder="Search devices...">
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>DEVICE</th>
+                            <th>GNS3</th>
+                            <th>BACKUP</th>
+                            <th>ASSURANCE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="device-rows">
+                        <tr><td colspan="4">Loading devices...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p id="inventory-message" class="message"></p>
+        </section>
+
+        <aside class="details-panel">
+            <div class="panel-heading">
+                <div>
+                    <h2 id="detail-title">Device details</h2>
+                    <p id="detail-subtitle">Select a device from the inventory.</p>
+                </div>
+            </div>
+            <div id="device-details">
+                <p class="empty-state">No device selected.</p>
+            </div>
+        </aside>
+    </main>
+
+    <footer>
+        NCA-R · Network Configuration Assurance &amp; Recovery
+        <span id="last-updated">Data not loaded</span>
+    </footer>
+</div>
+</body>
+</html>

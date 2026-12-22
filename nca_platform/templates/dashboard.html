@@ -5,41 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>NCA-R | Network Assurance</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}">
+    <link rel="stylesheet" href="/static/css/shell.css">
 </head>
 <body>
+{% set active_page = "overview" %}
 <div class="app-shell">
 
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon">N</div>
-            <div>
-                <strong>NCA-R</strong>
-                <span>NETWORK ASSURANCE</span>
-            </div>
-        </div>
-
-        <div class="nav-label">WORKSPACE</div>
-        <nav>
-            <a class="nav-link active" href="#overview"><span>◈</span> Overview</a>
-            <a class="nav-link" href="#devices"><span>▦</span> Devices</a>
-            <a class="nav-link" href="#assurance"><span>⌁</span> Configuration Audit</a>
-            <a class="nav-link" href="#reports"><span>▤</span> Reports</a>
-        </nav>
-
-        <div class="nav-label secondary-label">MANAGEMENT</div>
-        <nav>
-            <a class="nav-link disabled" href="#backups"><span>◷</span> Backups <small>Later</small></a>
-            <a class="nav-link disabled" href="#recovery"><span>⟳</span> Recovery <small>Later</small></a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="server-indicator"></div>
-            <div>
-                <strong>Local Lab</strong>
-                <span>Debian 12 · NCA-R v0.1</span>
-            </div>
-        </div>
-    </aside>
+    {% include "_sidebar.html" %}
 
     <main class="main-content">
         <header class="topbar">

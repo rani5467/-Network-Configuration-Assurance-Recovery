@@ -27,7 +27,7 @@ class LocalGitSource:
         if not self.repo.is_dir() or not (self.repo / ".git").exists():
             raise LocalGitError("Local configuration history is not initialized.")
 
-    def _git(self, *args: str, check: bool = True) -> str:
+    def _git(self, *args: str, check: bool = True, strip_trailing_newline: bool = True) -> str:
         try:
             result = subprocess.run(
                 ["git", "-C", str(self.repo), *args],
@@ -58,7 +58,7 @@ class LocalGitSource:
 
     def read_config(self, device: str, revision: str = "HEAD") -> str:
         path = device_config_path(device)
-        return self._git("show", f"{revision}:{path}")
+        return self._git("show", f"{revision}:{path}", strip_trailing_newline=False)
 
     def latest_change(self, device: str, revision: str = "HEAD") -> dict:
         path = device_config_path(device)

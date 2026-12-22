@@ -2,7 +2,7 @@
 - name: Collect Cisco configuration backups and SNMPv3 evidence
   hosts: cisco_ios
   gather_facts: false
-  serial: 1
+  serial: "{{ backup_serial | default(1) }}"
 
   vars:
     backup_staging_dir: "{{ playbook_dir }}/../../data/staging/manual"

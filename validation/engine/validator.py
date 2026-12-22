@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from audit.security_audit import parse_ios_config
-from validation.sources.oxidized_git import OxidizedGitSource
+from validation.sources.local_git import LocalGitSource
 from validation.rules.net_004_trunk_mode import validate_net_004
 from validation.rules.net_005_trunk_allowed_vlans import validate_net_005
 from validation.rules.net_006_native_vlan import validate_net_006
@@ -42,7 +42,7 @@ def run_validation():
 
     devices = sorted({item["device"] for item in targets.values()})
 
-    source = OxidizedGitSource()
+    source = LocalGitSource()
     snapshot = source.load_snapshot(devices)
     revision = snapshot["revision"]
 
@@ -57,7 +57,7 @@ def run_validation():
         item = targets[key]
         device = item["device"]
         raw = snapshot["devices"][device]["config"]
-        source_label = f"oxidized-git:{revision}:{device}"
+        source_label = f"local-git:{revision}:{device}"
 
         for rule_id, validator in RULES.items():
             result = validator(
@@ -99,7 +99,7 @@ def run_validation():
         "rules": list(RULES.keys()),
         "generated_at": now.isoformat(),
         "source": {
-            "type": "oxidized-git",
+            "type": "local-git",
             "revision": revision,
         },
         "device_sources": device_sources,

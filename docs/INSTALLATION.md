@@ -1,69 +1,109 @@
-# Installation et exploitation de NCA-R
+# Installation et exécution de NCA-R
 
-## 1. Architecture de déploiement
+## 1. Comprendre les composants avant l’installation
 
-NCA-R et Oxidized sont deux composants indépendants :
+La solution comporte un outil externe de sauvegarde et une application développée :
 
-- **NCA-R** : application Python/FastAPI et moteurs d'analyse ;
-- **Oxidized** : outil externe chargé de collecter les configurations ;
-- **Git** : dépôt utilisé par Oxidized pour versionner les configurations ;
-- **GNS3** : contrôleur externe facultatif utilisé pour la découverte de topologie.
+- **Oxidized** collecte périodiquement les configurations des équipements compatibles via SSH et les historise dans Git.
+- **NCA-R / Python** lit les snapshots, applique les règles de conformité, effectue l’audit ciblé de fichiers IOS, compare les versions et prépare une récupération assistée.
+- **GNS3** peut fournir des informations de topologie du laboratoire.
+- **FastAPI et l’interface Web** servent à exposer et visualiser certaines fonctions ; ils ne constituent pas le moteur de sauvegarde ou d’audit.
 
-Installer ou démarrer Oxidized ne démarre pas automatiquement NCA-R, et inversement. Chaque service doit être configuré et surveillé séparément.
+Ces composants sont indépendants. Démarrer Oxidized ne démarre pas NCA-R, et inversement.
 
-## 2. Prérequis NCA-R
+## 2. Prérequis
 
-Environnement de référence :
-
-- Debian 12 ou distribution Linux compatible ;
+Environnement de référence observé :
+- Debian 12 ;
 - Python 3.11 ;
 - Git ;
-- accès au dépôt Git Oxidized si les fonctions qui consomment des snapshots sont utilisées ;
-- accès à l'API du contrôleur GNS3 si la découverte de topologie est utilisée.
+- environnement virtuel Python ;
+- accès en lecture au dépôt Git Oxidized pour les modules qui consultent les snapshots ;
+- accès au contrôleur GNS3 uniquement si la découverte de topologie est utilisée.
 
-Le fichier requirements.txt décrit les dépendances Python de la branche publique. Oxidized, Ruby, GNS3 et Git sont des composants système ou externes, et ne sont pas installés par ce fichier.
+Dépendances Python déclarées dans requirements.txt :
+- fastapi==0.168.3
+- uvicorn==0.58.0
+- Jinja2==3.1.6
 
-## 3. Cloner et préparer l'environnement Python
+Oxidized, Ruby, le service Git et GNS3 sont des composants séparés. Le fichier requirements.txt ne les installe pas.
+
+## 3. Cloner le projet et préparer Python
 
 ~~~bash
 git clone https://github.com/rani5467/-Network-Configuration-Assurance-Recovery.git nca-r
 cd nca-r
-python3.11 -m venv .venv
+
+python3 -m venv .venv
 source .venv/bin/activate
+
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+
 python --version
 python -m pip show fastapi uvicorn jinja2
 ~~~
 
-L'inventaire du serveur du projet a relevé Python 3.11.2 et, dans l'environnement virtuel existant, FastAPI 0.168.3, Uvicorn 0.58.0 et Jinja2 3.1.6. Ces versions sont un constat du serveur, pas une contrainte imposée à toutes les installations.
+Sur le serveur inventorié, Python 3.11.2 était disponible dans l’environnement virtuel.
 
-## 4. Préparer le Network Intent
+## 4. Préparer les fichiers locaux
+
+Créer le Network Intent actif à partir de l’exemple :
 
 ~~~bash
 cp intent/network_intent.example.json intent/network_intent.json
 ~~~
 
-Adapter le fichier actif au laboratoire : équipements, rôles, interfaces, VLAN, liens et périmètre des contrôles.
+Adapter ce fichier aux équipements, interfaces, VLAN et contrôles du laboratoire.
 
-Le fichier actif intent/network_intent.json est local et ne doit pas être publié. Utiliser uniquement l'exemple synthétique dans Git.
+Le mapping nca_platform/config/device_mapping.local.json doit être préparé localement pour relier les identifiants logiques aux noms de nœuds GNS3 et Oxidized. Le format doit être cohérent avec les services inventory et configuration.
 
-## 5. Préparer GNS3
+Le fichier actif Network Intent et le mapping local sont ignorés par Git car ils peuvent révéler des détails d’infrastructure.
 
-Le service NCA-R utilise un fichier de configuration local à l'utilisateur :
+## 5. Préparer Oxidized séparément
+
+Oxidized doit être installé et configuré indépendamment. Les paramètres constatés dans le laboratoire du 22 décembre 2026 :
+
+| Élément | Valeur observée |
+|---|---|
+| Oxidized | 0.38.1 |
+| oxidized-web | 0.19.0 |
+| Service | oxidized.service |
+| Configuration | /var/lib/oxidized/config |
+| Inventaire CSV | /var/lib/oxidized/router.db |
+| Dépôt Git | /var/lib/oxidized/repo.git |
+| Input / Source / Output | SSH / CSV / Git |
+| Intervalle | 3600 secondes |
+| Timeout / retries / threads | 20 / 1 / 1 |
+
+Ces paramètres décrivent le laboratoire et ne constituent pas un modèle universel. Les identifiants, les adresses et les fichiers de configuration ne doivent pas être copiés dans le dépôt du projet.
+
+Vérifier le service :
+
+~~~bash
+sudo systemctl status oxidized
+~~~
+
+Vérifier que le dépôt Git est accessible par le compte qui exécute NCA-R. Utiliser un accès en lecture limité plutôt que des permissions globales trop larges.
+
+La page Oxidized locale observée était sur 127.0.0.1:8888. Elle appartient à l’outil Oxidized, pas à NCA-R.
+
+## 6. Configurer GNS3 (facultatif)
+
+Le client NCA-R lit le fichier local :
 
 ~~~text
 ~/.config/nca-r/gns3.json
 ~~~
 
-Créer le dossier et protéger ses permissions :
+Créer et protéger son répertoire :
 
 ~~~bash
 mkdir -p ~/.config/nca-r
 chmod 700 ~/.config/nca-r
 ~~~
 
-Exemple de structure à adapter localement :
+Exemple de structure sans identifiants réels :
 
 ~~~json
 {
@@ -73,118 +113,110 @@ Exemple de structure à adapter localement :
 }
 ~~~
 
-Enregistrer les valeurs propres à votre contrôleur, puis appliquer :
+Renseigner les valeurs locales, puis protéger le fichier :
 
 ~~~bash
 chmod 600 ~/.config/nca-r/gns3.json
 ~~~
 
-Ne jamais committer ce fichier. Il peut contenir un mot de passe ou révéler l'organisation du laboratoire. Le serveur inventorié contenait ce fichier avec les permissions 600 ; cela confirme sa présence, pas que le contrôleur GNS3 était hébergé sur ce même serveur.
+Ne jamais publier ce fichier.
 
-## 6. Préparer Oxidized séparément
+## 7. Exécuter le moteur Network Compliance
 
-Oxidized doit être installé et opérationnel avant que NCA-R puisse lire ses snapshots.
-
-Dans le laboratoire observé le 22 décembre 2026 :
-
-| Élément | Valeur constatée |
-|---|---|
-| Version | Oxidized 0.38.1 |
-| Interface Web | oxidized-web 0.19.0 |
-| Service | oxidized.service |
-| Configuration | /var/lib/oxidized/config |
-| Inventaire CSV | /var/lib/oxidized/router.db |
-| Dépôt Git | /var/lib/oxidized/repo.git |
-| Intervalle | 3600 secondes |
-| Timeout | 20 secondes |
-| Retries | 1 |
-| Threads | 1 |
-| Input | SSH |
-| Source | CSV |
-| Output | Git |
-
-Ces valeurs décrivent un environnement déjà configuré. Elles ne constituent pas un fichier de configuration universel. Ne copiez pas les fichiers de production ou les identifiants dans le dépôt Git.
-
-Vérifier le service et l'accès au dépôt avec les commandes adaptées à votre installation :
+Activer l’environnement virtuel, vérifier les prérequis, puis exécuter :
 
 ~~~bash
-sudo systemctl status oxidized
-sudo -u oxidized git --git-dir=/var/lib/oxidized/repo.git rev-parse HEAD
-~~~
-
-La page Oxidized observée était disponible localement sur 127.0.0.1:8888. Elle appartient à Oxidized, et non à l'interface NCA-R.
-
-## 7. Démarrer NCA-R
-
-Depuis la racine du projet et avec l'environnement virtuel activé :
-
-~~~bash
-uvicorn nca_platform.main:app --host 127.0.0.1 --port 8000
-~~~
-
-Consulter ensuite l'adresse locale du Dashboard et les routes réellement déclarées par la version du code utilisée.
-
-Au moment de l'inventaire du serveur, aucun processus Uvicorn/NCA-R ni écoute sur le port 8000 n'avait été relevé. Le projet était présent sur disque mais l'application n'était pas démarrée pendant ce contrôle. Cette commande décrit le démarrage manuel ; elle ne prouve pas qu'un service systemd ou un démarrage automatique est déjà configuré.
-
-## 8. Exécuter Network Compliance
-
-Dans la version publiée, le point d'entrée CLI est :
-
-~~~bash
+source .venv/bin/activate
 python -m validation.engine.validator
 ~~~
 
 Préconditions :
+1. intent/network_intent.json existe et décrit les équipements et interfaces à contrôler ;
+2. le mapping local est correctement configuré ;
+3. le dépôt Git Oxidized est accessible en lecture ;
+4. les snapshots des équipements ciblés sont disponibles ;
+5. le format IOS est compris par le parser.
 
-1. le fichier local intent/network_intent.json existe ;
-2. les interfaces ciblées sont décrites dans l'Intent ;
-3. les équipements visés sont présents dans le dépôt Git Oxidized ;
-4. le processus NCA-R peut lire le dépôt ;
-5. les snapshots nécessaires sont disponibles.
+Les rapports sont écrits dans validation/reports/. Ils incluent la révision Git et les détails des contrôles. Ce traitement est déclenché sur demande ; un planificateur NCA-R global n’est pas recensé.
 
-Le moteur produit des rapports locaux dans validation/reports/. Vérifier le contenu et la provenance du rapport avant de présenter un résultat comme preuve.
+## 8. Exécuter le moteur Security Audit
 
-## 9. Exécuter Security Audit
-
-Le moteur CLI publié analyse des fichiers de configuration Cisco IOS fournis localement. Il ne se connecte pas directement aux routeurs et commutateurs.
-
-Placer des fichiers de test expurgés dans audit/input/, puis lancer :
+Le moteur Security Audit lit des fichiers de configuration IOS placés dans audit/input/. Il ne se connecte pas directement aux équipements et n’importe pas automatiquement les snapshots Oxidized.
 
 ~~~bash
 mkdir -p audit/input
+# Ajouter des configurations synthétiques/expurgées dans audit/input/
 python audit/security_audit.py
 ~~~
 
-Les rapports sont générés dans audit/reports/. Ne pas committer les fichiers de configuration réels ni des rapports contenant des informations sensibles.
+Les rapports sont générés localement dans audit/reports/. Les fichiers d’entrée et les rapports peuvent contenir des informations sensibles et ne doivent pas être publiés sans expurgation.
+
+## 9. Comparer deux versions d’une configuration
+
+Le service Python nca_platform/services/configuration.py récupère les versions depuis Git Oxidized en utilisant le mapping local. Le service nca_platform/services/configuration_diff.py compare deux commits d’un même équipement.
+
+La comparaison applique des filtres de masquage à plusieurs motifs de secrets avant de renvoyer le diff. Le masquage ne garantit pas la prise en charge de toutes les syntaxes ou tous les types de secrets ; tester les configurations concernées avant toute utilisation opérationnelle.
 
 ## 10. Préparer une récupération assistée
 
-Le point d'entrée publié est recovery/recovery_assistant.py. Préparer une configuration de référence et une configuration courante expurgées, puis lancer l'outil selon son aide :
+Consulter l’aide :
 
 ~~~bash
 python recovery/recovery_assistant.py --help
 ~~~
 
-Le résultat est un diff et un plan à examiner. L'outil ne se connecte pas aux équipements et n'applique pas automatiquement les commandes. Toute intervention réelle doit être approuvée, appliquée selon une procédure maîtrisée, puis vérifiée.
+Le script attend :
+- un identifiant d’équipement ;
+- un fichier baseline de référence ;
+- un fichier current représentant la configuration actuelle.
 
-## 11. Vérifications réseau et disponibilité
+Les deux chemins doivent être situés à l’intérieur du répertoire du projet. Le script calcule SHA-256, produit un diff inversé et génère des rapports Markdown/JSON. Il ne se connecte pas aux équipements et n’applique aucune configuration.
 
-Le chargement d'un équipement dans l'inventaire Oxidized ne prouve pas sa joignabilité. Vérifier séparément le routage, la résolution ARP, la connectivité IP et SSH.
+Toute récupération réelle requiert validation de l’équipement, revue du diff, approbation, procédure de changement et vérification après intervention.
 
-Lors du contrôle du laboratoire du 22 décembre 2026, deux des trois équipements testés répondaient au ping et acceptaient une connexion TCP sur le port 22 ; le troisième n'était pas joignable. Cet état est ponctuel et doit être revérifié avant une démonstration.
+## 11. Découverte de topologie et inventaire
 
-## 12. Données à ne pas publier
+Lorsque le contrôleur GNS3 est accessible et configuré, les services GNS3 peuvent lire les projets, nœuds, ports et liens. Les services de topologie et de réconciliation rapprochent ces informations du Network Intent.
 
-Ne jamais ajouter au dépôt :
+La représentation GNS3 est celle du laboratoire. Elle ne remplace pas les tests de connectivité ou la vérification de l’état opérationnel des équipements.
 
-- configurations réelles des routeurs et commutateurs ;
-- mots de passe, secrets, clés privées et jetons ;
+## 12. Démarrer l’API et l’interface facultative
+
+~~~bash
+source .venv/bin/activate
+uvicorn nca_platform.main:app --host 127.0.0.1 --port 8000
+~~~
+
+L’API et l’interface sont une couche de consultation. Les moteurs CLI de validation, audit et récupération ne doivent pas être confondus avec l’état de démarrage du serveur Web.
+
+## 13. Vérifications avant une démonstration
+
+~~~bash
+python -m compileall -q nca_platform validation recovery audit
+~~~
+
+Si Node.js est disponible, vérifier les scripts d’interface :
+
+~~~bash
+node --check nca_platform/static/js/assurance.js
+node --check nca_platform/static/js/backups.js
+node --check nca_platform/static/js/devices.js
+node --check nca_platform/static/js/topology.js
+~~~
+
+Réaliser ensuite des scénarios positifs et négatifs pour chaque règle de conformité, plusieurs cas d’audit, le masquage, les cas de snapshot manquant et l’assistance à la récupération. La compilation ne remplace pas les tests fonctionnels.
+
+## 14. Données à ne jamais publier
+
 - intent/network_intent.json ;
-- device_mapping.local.json ;
+- nca_platform/config/device_mapping.local.json ;
 - ~/.config/nca-r/gns3.json ;
-- /var/lib/oxidized/config et /var/lib/oxidized/router.db ;
+- /var/lib/oxidized/config ;
+- /var/lib/oxidized/router.db ;
 - /var/lib/oxidized/repo.git ;
-- rapports locaux contenant des adresses, noms, preuves ou détails d'infrastructure ;
-- fichiers de sauvegarde temporaires ou copies *.before-*.
+- configurations IOS réelles ;
+- mots de passe, secrets, clés privées, jetons ;
+- audit/evidence/ et rapports contenant des données internes ;
+- sauvegardes temporaires, fichiers *.backup, *.before-* et journaux sensibles.
 
-Avant chaque commit, vérifier git status, les fichiers ajoutés et leur contenu.
+Avant chaque commit, examiner le statut Git, les fichiers indexés et leur contenu.

@@ -1,166 +1,162 @@
-# État du projet et synchronisation GitHub / Debian
+# État du projet NCA-R — synchronisation, vérifications et limites
 
-**Date de référence : 22 décembre 2026.**
+**Date de mise à jour : 22 décembre 2026.**
 
-Ce document sépare trois niveaux de preuve :
+Ce document distingue :
+1. les fichiers publiés dans la branche de synchronisation ;
+2. la version de la branche principale ;
+3. les vérifications réellement exécutées ;
+4. les fonctions qui restent à tester.
 
-1. **Publié sur GitHub** : fichiers présents dans la branche publique main.
-2. **Présent sur le serveur Debian** : fichiers recensés dans /home/toufik/network-project, mais pas nécessairement publiés.
-3. **Vérifié en exécution** : services ou fonctions pour lesquels un contrôle réel a été effectué.
+## 1. Intitulé et objectif du mémoire
 
-Cette distinction est essentielle : NCA-R est le projet développé ; Oxidized est un outil externe intégré.
+Intitulé proposé :
 
-## 1. État de GitHub
+**Conception et mise en œuvre d’une solution intégrée de gestion et d’assurance des configurations des équipements réseau Cisco.**  
+Sous-titre : *Sauvegarde automatisée, contrôle de conformité, audit de sécurité et assistance à la restauration.*
 
-Le dépôt public est :
+Nom technique du prototype : NCA-R (Network Configuration Assurance & Recovery).
 
-https://github.com/rani5467/-Network-Configuration-Assurance-Recovery
+Le cœur du projet est le traitement des configurations réseau et les automatisations associées. L’interface Web est un outil secondaire de visualisation et d’accès aux fonctions Python. L’intitulé académique et le plan doivent être validés par l’encadreur de l’établissement ou du stage.
 
-La branche main examinée pointe vers le commit :
+## 2. État GitHub
 
-a0cf7bb20af3625f323a06467e237eeb6f91bff9
+Dépôt : https://github.com/rani5467/-Network-Configuration-Assurance-Recovery
 
-Ce commit a ajouté la première documentation française à la base initiale. La branche contient la base initiale de NCA-R : moteur d'audit, plateforme FastAPI de départ, découverte GNS3, Recovery Assistant, moteur de validation et règles NET-004/005/006.
+La branche principale main était au commit 8ed1d12cf7715e10a532f7be4c54840313f5df33 avant la synchronisation des sources du serveur.
 
-**La branche publique ne contient pas encore tous les modules recensés dans le répertoire serveur.** La documentation ne doit donc pas laisser croire qu'un clone de main est identique au projet présent sur Debian.
+La synchronisation des fichiers sources du serveur a été publiée dans :
 
-## 2. État du répertoire serveur
+- Branche : sync/nca-r-server-source-20261222
+- Commit initial de synchronisation : 61e9b04dd92d8d8e00e39ae79c1cc751f876a98e
+- Pull Request : https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/1
+- Base : main
+- État de la PR à la dernière vérification : ouverte, non fusionnée, sans conflit signalé.
 
-L'inventaire du 22 décembre 2026 a recensé sur Debian :
+Le premier commit de synchronisation contient 23 chemins source modifiés ou ajoutés, avec 4 206 insertions et 31 suppressions. La mise à jour de ce document et des autres fichiers de cadrage est destinée à être ajoutée à la même Pull Request.
 
+La branche main ne doit pas être considérée comme mise à jour avant la fusion effective de la PR.
+
+## 3. Ce qui a été synchronisé
+
+### Moteurs Python et services métier
+- nca_platform/main.py ;
+- services/assurance.py ;
+- services/configuration.py ;
+- services/configuration_diff.py ;
+- services/inventory.py ;
+- services/topology_reconciliation.py ;
+- services/topology_view.py.
+
+### Interface secondaire
+- templates : sidebar, assurance, backups, devices, topology, dashboard ;
+- CSS : assurance, backups, devices, shell, topology ;
+- JavaScript : assurance, backups, devices, topology.
+
+### Fichiers déjà présents dans la base publiée
 - audit/security_audit.py ;
-- les moteurs et règles de validation/ ;
+- validation/engine/validator.py ;
+- validation/parsers/ios.py ;
+- règles NET-004, NET-005 et NET-006 ;
+- validation/sources/oxidized_git.py ;
 - recovery/recovery_assistant.py ;
-- une plateforme nca_platform/ plus étendue que la version publiée ;
-- les services Assurance, Configuration, Configuration Diff, Inventory, Dashboard, GNS3, Topology, Topology Reconciliation et Topology View ;
-- des interfaces CSS et JavaScript pour Assurance, Backups, Devices, Dashboard et Topology ;
-- les templates HTML correspondants et un fragment de navigation partagé.
+- services Dashboard et GNS3 existants ;
+- exemple de Network Intent.
 
-Les fichiers supplémentaires recensés côté serveur sont détaillés dans [FILE_GUIDE.md](FILE_GUIDE.md). La présence sur disque confirme qu'ils existent ; une revue du contenu source et des tests est nécessaire pour confirmer exactement leur comportement.
+## 4. Vérifications réellement réalisées pendant la synchronisation
 
-### 2.1 Routes repérées statiquement
-
-L'analyse AST de nca_platform/main.py a relevé 21 déclarations de routes :
-
-| Fonction | Routes recensées |
-|---|---|
-| Santé / Dashboard | GET /api/health, GET /api/dashboard, GET / |
-| GNS3 / Topology | GET /api/gns3/projects, GET /api/topology, GET /api/topology/reconciliation, GET /api/topology/view, GET /topology |
-| Devices | GET /api/devices, GET /api/devices/{device_id}, GET /devices |
-| Configuration / Backups | GET /api/configuration, GET /api/devices/{device_id}/configuration/history, GET /api/devices/{device_id}/configuration/diff, GET /backups |
-| Assurance | GET /api/assurance, GET /api/assurance/history, GET /api/assurance/reports/{report_id}, POST /api/assurance/run, GET /assurance |
-
-Il s'agit d'une extraction statique des déclarations. Ce relevé n'est pas un test d'intégration de chacune des routes.
-
-### 2.2 Dépendances présentes
-
-L'environnement virtuel du projet contient Python 3.11.2, FastAPI 0.168.3, Uvicorn 0.58.0 et Jinja2 3.1.6.
-
-Ansible, ansible-playbook, Netmiko, Paramiko, NAPALM, pytest et plusieurs autres bibliothèques de test/réseau n'ont pas été relevés comme installés dans cet environnement lors de l'inventaire. Aucun playbook Ansible ni inventaire Ansible n'a été recensé. **Ansible ne fait donc pas partie des composants confirmés de l'installation actuelle.**
-
-### 2.3 Rapports présents sur le serveur
-
-Au moment de l'inventaire :
-
-- validation/reports/ : 5 fichiers ;
-- audit/reports/ : 35 fichiers ;
-- reports/ : 2 fichiers.
-
-Il s'agit de fichiers locaux générés. Leur nombre n'est pas une mesure de réussite et ils ne doivent pas être publiés sans examen et expurgation.
-
-## 3. Oxidized : outil externe intégré à NCA-R
-
-Oxidized n'est pas NCA-R et n'est pas développé dans ce projet. C'est un outil open source autonome que NCA-R exploite comme source de configurations versionnées.
-
-État observé sur le serveur :
-
-| Élément | Constat |
-|---|---|
-| Service systemd | oxidized.service, actif lors du contrôle |
-| Version | Oxidized 0.38.1 |
-| Interface Web | oxidized-web 0.19.0 |
-| Configuration | /var/lib/oxidized/config |
-| Inventaire | 3 nœuds chargés depuis la source CSV |
-| Source | CSV |
-| Input | SSH |
-| Output | Git |
-| Dépôt | /var/lib/oxidized/repo.git |
-| Intervalle configuré | 3600 secondes |
-| Timeout / retries / threads | 20 secondes / 1 / 1 |
-| Web local | HTTP 200 après redirection vers /nodes sur 127.0.0.1:8888 |
-
-L'historique Git local examiné contenait 7 commits de mise à jour pour trois nœuds. Cela prouve qu'il existe un historique local, mais pas que chaque collecte planifiée a réussi.
-
-Lors des tests réseau ponctuels du 22 décembre, deux nœuds répondaient au ping et acceptaient TCP/22 ; le troisième ne répondait pas et n'avait pas de résolution ARP complète. Les journaux précédents avaient aussi enregistré des erreurs de connectivité. L'état de collecte dépend donc de la disponibilité du laboratoire et doit être contrôlé avant une démonstration.
-
-Les secrets, adresses réelles, inventaires détaillés et fichiers de configuration Oxidized restent locaux.
-
-## 4. État d'exécution de NCA-R
-
-Au moment de l'inventaire serveur :
-
-- le code NCA-R et son environnement virtuel étaient présents sur disque ;
-- les dépendances FastAPI, Uvicorn et Jinja2 étaient installées dans l'environnement virtuel ;
-- aucun processus Uvicorn ou nca_platform n'a été relevé ;
-- aucune unité systemd NCA-R/Uvicorn/FastAPI n'a été repérée ;
-- aucun service n'écoutait sur le port applicatif 8000 ;
-- le port 8888 était utilisé par Oxidized.
-
-Conclusion : **Oxidized était démarré ; l'application Web NCA-R n'était pas démarrée pendant ce contrôle.** Cela ne signifie pas que le code NCA-R est absent.
-
-## 5. État fonctionnel à ne pas confondre
-
-| Domaine | Ce qui est confirmé | Ce qui reste à vérifier |
+| Vérification | Résultat | Interprétation |
 |---|---|---|
-| Oxidized | Service actif, trois nœuds chargés, UI locale répondant HTTP 200, historique Git existant | Succès de collecte régulier pour chaque équipement |
-| Git connector | Fichier connecteur présent dans la base publiée | Lecture depuis le processus NCA-R dans l'environnement final |
-| Validation | Moteur et trois règles présents | Rejouer les tests depuis un clone propre et confirmer les résultats actuels |
-| Security Audit | Moteur présent, rapports locaux existants | Rejouer les contrôles avec des configurations synthétiques et vérifier chaque règle |
-| Assurance | Fichiers et routes recensés sur le serveur | Démarrer l'application et tester les routes ainsi que la génération des rapports |
-| Configuration / Backups | Services, assets et templates recensés sur le serveur | Revue des sources, tests des diffs et contrôle des redactions |
-| Recovery | CLI présent dans la base publiée | Rejouer les scénarios baseline/current et confirmer les garde-fous |
-| Topology / GNS3 | Services et routes recensés ; fichier de configuration local présent | Vérifier l'accès au contrôleur et comparer les données découvertes |
-| Ansible | Non installé / aucun playbook recensé | Ne l'ajouter que si un besoin technique distinct est établi |
+| SHA-256 de l’archive source | Conforme à la valeur communiquée avant transfert | Intégrité de l’archive confirmée |
+| Compilation Python avec Python 3.11.2 | PASS | Les modules compilent ; cela ne prouve pas leur fonctionnement complet |
+| Vérification syntaxique JavaScript | Non effectuée | Node.js n’était pas installé sur le serveur |
+| Tests unitaires pytest | Non effectués | Aucun fichier de test unitaire réel n’a été recensé dans validation/tests/ |
+| git diff --cached --check | À exécuter/consigner avant fusion si pas encore fait | Vérifie certains problèmes de whitespace dans le diff |
+| Smoke test HTTP antérieur | Routes principales et ressources statiques ont répondu en environnement local avec un Intent d’exemple | Ce test ne valide pas l’ensemble des scénarios et ne prouve pas que le service NCA-R est démarré en permanence |
+| Validation fonctionnelle de tous les équipements | Non complète | La connectivité et les collectes doivent être revérifiées individuellement |
 
-## 6. Synchronisation nécessaire avant de publier le code supplémentaire
+La compilation Python effectuée sur le serveur était :
 
-Le répertoire local Git du serveur était sur le commit initial bc2cb4f, alors que GitHub main avait avancé au commit documentaire a0cf7bb. Le répertoire local comportait aussi des modifications suivies et plusieurs fichiers non suivis.
+~~~bash
+python3 -m compileall -q nca_platform validation recovery audit
+~~~
 
-**Ne pas exécuter git pull, git reset, git clean ou un push global sans sauvegarde et comparaison.** Ces commandes pourraient écraser ou supprimer des développements locaux.
+Le contrôle JavaScript reste à réaliser après installation de Node.js ou depuis une machine de développement équipée :
 
-Procédure recommandée :
+~~~bash
+node --check nca_platform/static/js/assurance.js
+node --check nca_platform/static/js/backups.js
+node --check nca_platform/static/js/devices.js
+node --check nca_platform/static/js/topology.js
+~~~
 
-1. sauvegarder le répertoire de travail complet ;
-2. créer une archive des sources de ~/network-project sans .venv, secrets, configurations réelles, dépôts Git Oxidized, rapports sensibles et fichiers temporaires ;
-3. comparer les fichiers à la branche distante main ;
-4. réconcilier les changements de main.py, services, templates, CSS et JavaScript sans écrasement aveugle ;
-5. ajouter les tests et vérifier la compilation ;
-6. publier les modules supplémentaires et actualiser ce document à partir des résultats de tests.
+## 5. État des composants externes observé sur Debian
 
-La documentation seule a été actualisée à partir de l'inventaire. Les sources supplémentaires du serveur n'ont pas été reconstruites ni publiées à partir de simples noms de fichiers.
+### Oxidized
 
-## 7. Prochaines étapes techniques
+Le relevé du 22 décembre 2026 indiquait :
+- Oxidized 0.38.1 ;
+- oxidized-web 0.19.0 ;
+- service systemd oxidized.service actif pendant l’inventaire ;
+- source CSV, entrée SSH, sortie Git ;
+- intervalle configuré à 3600 secondes ;
+- trois nœuds présents dans l’inventaire ;
+- dépôt local /var/lib/oxidized/repo.git ;
+- interface Web locale 127.0.0.1:8888 répondant après redirection.
 
-1. Restaurer la disponibilité du laboratoire et vérifier la collecte Oxidized pour chaque équipement.
-2. Démarrer NCA-R manuellement dans son environnement virtuel et tester les routes API.
-3. Relire les sources Assurance, Configuration Diff, Inventory et Topology avant de déclarer leurs fonctions achevées.
-4. Ajouter des tests reproductibles aux règles NET-004, NET-005 et NET-006.
-5. Vérifier la cohérence entre le Network Intent et les constantes utilisées par l'audit.
-6. Tester le masquage des secrets dans les différences de configuration.
-7. Exécuter les scénarios de récupération sur des fichiers synthétiques, sans application automatique sur les équipements.
-8. Synchroniser les sources vérifiées vers GitHub.
+Un historique de commits Git existait pour trois nœuds. Cependant, les tests de connectivité ponctuels réalisés pendant l’inventaire ont montré que deux équipements étaient joignables et qu’un troisième ne répondait pas au test réseau. La présence du nœud dans l’inventaire n’est pas une preuve de collecte réussie. La connectivité doit être vérifiée à nouveau avant chaque démonstration.
 
-## 8. Périmètre de démonstration BTS ASRI
+### GNS3
 
-Une démonstration reproductible peut suivre ce scénario :
+Le client utilise les paramètres locaux du compte utilisateur dans ~/.config/nca-r/gns3.json. Ce fichier peut contenir des identifiants et ne doit pas être publié.
 
-1. démarrer le laboratoire GNS3 ;
-2. vérifier la connectivité des équipements ;
-3. laisser Oxidized collecter les configurations et confirmer les commits Git ;
-4. exécuter Network Compliance sur le snapshot sauvegardé ;
-5. exécuter Security Audit sur les fichiers de test ;
-6. examiner un diff et la provenance des deux versions ;
-7. présenter les résultats et les limites de l'Assurance ;
-8. générer un plan de récupération, le faire examiner, et expliquer pourquoi l'application reste une action contrôlée.
+### NCA-R
 
-NCA-R apporte la couche d'analyse et d'assurance au-dessus des outils externes et des données du laboratoire. Oxidized fournit la collecte et l'historique ; il ne remplace pas les fonctions propres à NCA-R.
+Au moment de l’inventaire initial, aucun processus Uvicorn/NCA-R n’avait été relevé sur le serveur et aucun service n’écoutait sur le port 8000. Les tests locaux réalisés pendant la préparation de la synchronisation ne doivent pas être confondus avec un service permanent démarré au boot.
+
+## 6. Automatisations confirmées et limites
+
+| Fonction | État |
+|---|---|
+| Collecte périodique | Configurée dans Oxidized, outil externe |
+| Historisation Git | Dépôt Git Oxidized présent |
+| Validation NET-004/005/006 | Moteur Python disponible ; à retester sur un jeu d’essai reproductible |
+| Security Audit | Script Python disponible ; exécution hors ligne sur fichiers placés dans audit/input/ |
+| Configuration Diff et redaction | Service Python présent ; cas de tests complémentaires à réaliser |
+| Recovery Assistant | CLI génère un plan et un diff ; aucune application automatique |
+| GNS3 discovery et topology | Services Python recensés ; API et correspondance à vérifier dans le laboratoire |
+| Interface Web | Pages et scripts présents ; couche secondaire |
+| Ordonnanceur global NCA-R | Non présent/confirmé |
+| Ansible ou playbooks de déploiement | Non recensés dans l’environnement inventorié |
+
+## 7. Écarts et travaux prioritaires
+
+1. Vérifier que la branche de synchronisation et la PR restent cohérentes avec le répertoire de travail local.
+2. Exécuter git diff --check et examiner la liste des fichiers avant fusion.
+3. Installer Node.js ou utiliser une machine équipée et vérifier les quatre scripts JavaScript.
+4. Ajouter des tests unitaires reproductibles pour les règles NET-004/005/006 et les cas de Security Audit.
+5. Harmoniser la politique VLAN : l’exemple de Network Intent utilise la liste [10, 20, 99, 999], alors que Security Audit contient la constante EXPECTED_TRUNK_VLANS = {10, 20, 99}.
+6. Vérifier le masquage sur plusieurs formats Cisco IOS synthétiques, notamment les clés, mots de passe et données SNMP.
+7. Tester l’assistant de récupération avec un scénario de référence et un scénario modifié, sans pousser de commande sur l’équipement.
+8. Vérifier les correspondances entre Intent, mapping local, GNS3 et noms des nœuds Oxidized.
+9. Vérifier la réussite effective des collectes Oxidized pour chaque équipement.
+10. Mettre à jour le mémoire avec les résultats d’essais réellement observés, sans transformer des fonctions présentes en fonctionnalités validées.
+
+## 8. Démonstration recommandée pour BTS ASRI
+
+1. Présenter l’architecture du laboratoire et les équipements du périmètre.
+2. Vérifier l’accès SSH et montrer une sauvegarde réussie par Oxidized.
+3. Présenter le commit Git généré et une version antérieure.
+4. Définir l’état attendu à l’aide du Network Intent.
+5. Lancer le Validator et expliquer les résultats par règle.
+6. Lancer Security Audit sur une configuration synthétique et détailler les résultats.
+7. Comparer deux versions, contrôler le diff et le masquage.
+8. Générer un plan de récupération et expliquer les étapes d’approbation.
+9. Montrer le rapprochement de topologie GNS3/Intent.
+10. Utiliser l’interface Web comme support de consultation seulement.
+
+## 9. Protection des données
+
+Les configurations réelles, inventaires, identifiants GNS3, clés, rapports contenant des données internes et mapping local restent sur le serveur. Ne pas contourner .gitignore avec git add -f sans revue et expurgation explicites.
+
+Ne pas exécuter git reset --hard, git clean ou git stash pop sans avoir vérifié l’état des changements locaux et leur sauvegarde.

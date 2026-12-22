@@ -1,161 +1,193 @@
 # Architecture technique de NCA-R
 
-## 1. Vue d'ensemble
+## 1. Positionnement
 
-NCA-R est organisé autour de plusieurs composants Python indépendants. La plateforme FastAPI sert de point de consultation initial ; les moteurs de validation, d'audit et de restauration peuvent aussi être exécutés en ligne de commande.
+NCA-R est la plateforme développée dans ce projet. Elle ne doit pas être confondue avec Oxidized.
 
-```mermaid
+**Oxidized est un logiciel tiers autonome** dont la responsabilité est la collecte et la sauvegarde périodique des configurations des équipements réseau. NCA-R exploite les configurations historisées dans le dépôt Git associé pour réaliser des traitements supplémentaires : consultation, comparaison, validation, audit et préparation d'une récupération.
+
+Les responsabilités sont distinctes :
+
+- équipements réseau : source des configurations ;
+- Oxidized : collecte et sauvegarde ;
+- Git : conservation des versions et de leur provenance ;
+- NCA-R : analyse, assurance, audit, comparaison, visualisation et assistance à la récupération ;
+- GNS3 : source externe d'informations sur la topologie du laboratoire.
+
+## 2. Vue en couches
+
+~~~mermaid
 flowchart TB
-    subgraph SOURCES["Sources"]
-      NI["intent/network_intent.json"]
-      OG[("Oxidized Git Repository")]
-      CFG["Fichiers Cisco IOS<br/>audit/input/*.cfg"]
-      G3["GNS3 Controller API"]
-    end
-
-    subgraph ENGINES["Moteurs"]
-      V["validation.engine.validator"]
-      S["audit.security_audit"]
-      R["recovery.recovery_assistant"]
-      D["GNS3Client / Discovery"]
-    end
-
-    subgraph OUTPUTS["Résultats"]
-      VR["validation/reports/*.json"]
-      AR["audit/reports/*.json et *.md"]
-      RP["recovery/*.diff<br/>reports/*.json et *.md"]
-      TOPO["Topologie découverte"]
-    end
-
-    subgraph WEB["Interface"]
-      APP["FastAPI — nca_platform/main.py"]
-      DASH["Dashboard Jinja2"]
-    end
-
+  subgraph NETWORK["Couche réseau de laboratoire"]
+    R["Routeurs"]
+    S["Commutateurs"]
+  end
+  subgraph BACKUP["Outil tiers de sauvegarde"]
+    OX["Oxidized<br/>SSH / collecte planifiée"]
+    REPO[("Git repository<br/>snapshots et historique")]
+    R --> OX
+    S --> OX
+    OX --> REPO
+  end
+  subgraph SOURCES["Autres sources"]
+    NI["Network Intent JSON"]
+    GNS["GNS3 Controller API"]
+    CFG["Fichiers IOS de test"]
+  end
+  subgraph PLATFORM["NCA-R — application développée"]
+    API["FastAPI / Web UI"]
+    CM["Configuration & Diff"]
+    V["Validation Engine"]
+    A["Security Audit"]
+    AS["Assurance"]
+    T["Topology / Discovery / Reconciliation"]
+    REC["Recovery Assistant"]
+    REPO --> CM
+    REPO --> V
     NI --> V
-    OG --> V
-    CFG --> S
-    CFG --> R
-    OG --> R
-    G3 --> D --> TOPO --> APP
-    V --> VR --> APP
-    S --> AR
-    R --> RP
-    APP --> DASH
-```
+    CFG --> A
+    REPO --> REC
+    CFG --> REC
+    GNS --> T
+    CM --> API
+    V --> AS
+    A --> AS
+    AS --> API
+    T --> API
+    REC --> API
+  end
+~~~
 
-## 2. Les sources de données
+Le diagramme exprime les flux logiques recensés dans le projet. Les liaisons doivent être confirmées par des tests d'intégration avant d'être considérées comme opérationnelles dans tous les cas.
 
-### 2.1 Network Intent
+## 3. Couche externe : Oxidized et Git
 
-Le fichier actif attendu est `intent/network_intent.json`. Il est volontairement ignoré par Git pour éviter de versionner des paramètres propres à un environnement. Le dépôt fournit `intent/network_intent.example.json` comme modèle.
+### 3.1 Rôle d'Oxidized
 
-L'Intent décrit notamment :
+Oxidized est installé et exploité comme service indépendant sur le serveur Debian inspecté. Les informations constatées lors de l'inventaire du 22 décembre 2026 sont :
 
-- les métadonnées du projet et son environnement ;
-- les équipements, leur rôle, leur plateforme et leur adresse de gestion ;
-- le serveur de gestion ;
-- les VLAN et leurs réseaux ;
-- les interfaces, leur mode, leur VLAN natif et les VLAN autorisés ;
-- les liens entre les équipements ;
-- le périmètre et les états de résultat du moteur de validation.
+| Paramètre | Valeur observée |
+|---|---|
+| Version Oxidized | 0.38.1 |
+| Version oxidized-web | 0.19.0 |
+| Service systemd | oxidized.service |
+| Compte système | oxidized |
+| Fichier de configuration | /var/lib/oxidized/config |
+| Répertoire de travail | /var/lib/oxidized |
+| Interface Web locale | 127.0.0.1:8888 |
+| Intervalle de collecte configuré | 3600 secondes |
+| Timeout | 20 secondes |
+| Retries | 1 |
+| Threads | 1 |
+| Input | SSH |
+| Source | CSV |
+| Output | Git |
 
-L'Intent représente une **conception attendue**. Il ne constitue pas une preuve de l'état opérationnel du réseau.
+La page Web a répondu HTTP 200 après redirection vers /nodes pendant le contrôle. Trois nœuds étaient chargés dans l'inventaire Oxidized. Le chargement d'un nœud ne signifie cependant pas que sa collecte a réussi.
 
-### 2.2 Oxidized et Git
+Les paramètres, mots de passe, adresses réelles et contenu de router.db sont locaux et ne sont pas reproduits dans ce dépôt.
 
-Oxidized est chargé de collecter et de versionner les configurations. Le dépôt NCA-R ne contient pas la configuration complète du service Oxidized ; il lit son dépôt Git local.
+### 3.2 Dépôt Git Oxidized
 
-Le connecteur `validation/sources/oxidized_git.py` utilise Git en lecture seule pour :
+Le dépôt local observé est /var/lib/oxidized/repo.git. Il contient un historique de configurations par équipement.
 
-1. identifier le commit HEAD ;
-2. lister les équipements présents à cette révision ;
-3. récupérer le fichier de configuration d'un équipement ;
-4. calculer son identifiant Blob ;
-5. retrouver le dernier changement enregistré pour cet équipement.
+Le connecteur **validation/sources/oxidized_git.py** présent dans la base publiée permet de lire une révision Git et les snapshots des équipements. Le chemin doit être accessible en lecture par le processus qui exécute NCA-R.
 
-Le chemin par défaut utilisé par le connecteur est `/var/lib/oxidized/repo.git`. Il doit être accessible en lecture par le compte qui exécute NCA-R.
+Git est ici une source de données versionnées. Il ne garantit pas que la configuration sauvegardée correspond toujours à l'état courant du périphérique.
 
-### 2.3 GNS3
+## 4. Couche NCA-R : modules applicatifs
 
-Le client `GNS3Client` interroge l'API du contrôleur GNS3. Il récupère les projets, les nœuds, les ports et les liens. Les liens suspendus sont signalés séparément.
+Le répertoire de travail Debian recensé contient les modules suivants. Cette liste est un inventaire de fichiers ; elle ne remplace pas une revue ligne par ligne du code ni les tests fonctionnels.
 
-La découverte GNS3 et la validation des configurations sont deux opérations différentes : un lien GNS3 non suspendu n'est pas une preuve que l'interface réseau est opérationnelle au niveau IOS.
+| Module / fichiers | Responsabilité représentée |
+|---|---|
+| nca_platform/main.py | Application FastAPI et déclaration des routes |
+| services/configuration.py | Accès et présentation des configurations |
+| services/configuration_diff.py | Comparaison et filtrage des différences |
+| services/inventory.py | Fonctions liées à l'inventaire |
+| services/dashboard.py | Données de synthèse du Dashboard |
+| services/assurance.py | Services utilisés par la partie Assurance |
+| services/gns3_discovery.py | Interrogation et normalisation des données GNS3 |
+| services/gns3_service.py | Accès aux paramètres et services GNS3 |
+| services/topology.py | Construction de la topologie |
+| services/topology_reconciliation.py | Rapprochement de topologies |
+| services/topology_view.py | Préparation des données destinées à la vue Topology |
+| validation/engine/validator.py | Orchestration de Network Compliance |
+| validation/rules/ | Règles NET-004, NET-005 et NET-006 |
+| validation/sources/oxidized_git.py | Lecture des configurations depuis Git/Oxidized |
+| audit/security_audit.py | Moteur d'audit des configurations Cisco IOS |
+| recovery/recovery_assistant.py | Diff inversé et plan de récupération assistée |
 
-## 3. Moteur Network Compliance
+### 4.1 Network Intent et Validation
 
-Le point d'entrée est `validation/engine/validator.py`.
+Le Network Intent décrit l'état attendu : équipements, interfaces, VLAN, paramètres et périmètre des contrôles. Le moteur de validation utilise ce référentiel et un snapshot de configuration versionné pour évaluer les règles disponibles.
 
-```mermaid
-flowchart TD
-    A["Démarrer run_validation()"] --> B["Lire Network Intent"]
-    B --> C["Vérifier le périmètre des interfaces"]
-    C --> D["Charger un snapshot Oxidized/Git"]
-    D --> E["Analyser les configurations IOS"]
-    E --> F["Exécuter NET-004"]
-    E --> G["Exécuter NET-005"]
-    E --> H["Exécuter NET-006"]
-    F --> I["Assembler les résultats et les preuves"]
-    G --> I
-    H --> I
-    I --> J["Écrire un rapport JSON horodaté"]
-```
+Règles présentes dans la base publiée :
 
-Chaque interface incluse dans le périmètre reçoit les trois contrôles :
+- **NET-004** : mode trunk attendu ;
+- **NET-005** : VLAN autorisés sur le trunk ;
+- **NET-006** : Native VLAN attendu.
 
-- **NET-004** : vérification du mode Trunk attendu ;
-- **NET-005** : comparaison de la liste des VLAN autorisés avec l'Intent ;
-- **NET-006** : vérification du Native VLAN attendu.
+Les résultats et leurs métadonnées de provenance sont écrits dans des rapports locaux. Une lecture de snapshot ne doit pas être présentée comme une interrogation en temps réel.
 
-Le rapport conserve la révision Git et des informations de provenance par équipement, notamment le Blob ID et le dernier changement. Le rapport est écrit dans `validation/reports/` avec des permissions restrictives.
+### 4.2 Security Audit
 
-## 4. Moteur Security Audit
+Le moteur **audit/security_audit.py** analyse des configurations IOS fournies localement. Les entrées d'audit sont distinctes du flux de validation Network Intent. Dans la version publiée, l'audit n'interroge pas directement les équipements et ne consomme pas automatiquement le snapshot Oxidized.
 
-Le point d'entrée est `audit/security_audit.py`. Il lit les fichiers `.cfg` présents dans `audit/input/`, analyse les sections globales, interfaces et lignes VTY, puis exécute des contrôles de sécurité Cisco IOS.
+### 4.3 Assurance
 
-Le moteur produit un rapport JSON et Markdown par équipement ainsi qu'un résumé JSON global. Les rapports sont créés avec des permissions `0600`.
+Les fichiers **services/assurance.py**, **templates/assurance.html**, **static/js/assurance.js** et **static/css/assurance.css** sont recensés dans le répertoire serveur. Les routes associées permettent, d'après l'analyse statique de main.py, de lancer des validations et de consulter les rapports et l'historique.
 
-Le moteur est actuellement distinct de Network Compliance : il utilise ses propres entrées `.cfg` et ses paramètres internes. Il ne faut pas supposer qu'il consomme automatiquement le snapshot Oxidized utilisé par le moteur NET.
+L'analyse statique des routes n'établit pas que l'application Web était démarrée ni que toutes ces routes ont été testées par HTTP au moment de l'inventaire.
 
-## 5. Recovery Assistant
+### 4.4 Recovery Assistant
 
-Le point d'entrée est `recovery/recovery_assistant.py`.
+Le Recovery Assistant compare un état courant à une configuration de référence, calcule des empreintes, construit un diff inversé et génère un plan de revue. Il s'agit d'une **assistance à la récupération**, et non d'un moteur qui se connecte aux périphériques et déploie automatiquement les commandes.
 
-```mermaid
-flowchart TD
-    A["Configuration de référence"] --> C["Calcul du SHA-256"]
-    B["Configuration actuelle"] --> D["Calcul du SHA-256"]
-    C --> E["Diff inversé : actuel vers référence"]
-    D --> E
-    E --> F["Plan Markdown + métadonnées JSON"]
-    E --> G["Fichier .diff"]
-    F --> H["Revue et approbation humaine"]
-    G --> H
-    H --> I["Application manuelle éventuelle<br/>hors du programme"]
-```
+### 4.5 Topology et GNS3
 
-Le programme vérifie que les fichiers d'entrée se trouvent dans le répertoire du projet, calcule leur SHA-256, génère un diff inversé et prépare un plan. Il n'exécute aucune commande sur un équipement et ne déploie aucune configuration.
+Les composants GNS3 récupèrent des informations sur les projets, nœuds, ports et liens via l'API du contrôleur. Les modules de réconciliation et de visualisation préparent ces informations pour l'interface NCA-R.
 
-## 6. Couche Web
+La topologie GNS3 décrit le laboratoire simulé. Elle ne prouve pas à elle seule qu'un lien est opérationnel au niveau réseau ou IOS.
 
-`nca_platform/main.py` expose actuellement les endpoints suivants :
+## 5. API identifiée dans le code serveur
 
-| Méthode | Route | Rôle |
-|---|---|---|
-| GET | `/` | Dashboard HTML |
-| GET | `/api/health` | État de santé de l'application |
-| GET | `/api/dashboard` | Données du Dashboard |
-| GET | `/api/gns3/projects` | Liste des projets GNS3 |
-| GET | `/api/topology?project_id=...` | Topologie découverte d'un projet GNS3 |
-| GET | `/api/docs` | Documentation OpenAPI interactive |
+L'analyse statique de nca_platform/main.py a relevé les routes suivantes dans la version présente sur le serveur :
 
-Le Dashboard utilise Jinja2 et le fichier CSS `nca_platform/static/css/dashboard.css`. Dans la version publiée, les liens Backups et Recovery affichés dans le menu sont des éléments « Later » : ils ne correspondent pas à des pages Web intégrées.
+| Domaine | Routes recensées |
+|---|---|
+| Santé et Dashboard | GET /api/health, GET /api/dashboard, GET / |
+| GNS3 et Topology | GET /api/gns3/projects, GET /api/topology, GET /api/topology/reconciliation, GET /api/topology/view, GET /topology |
+| Devices / Inventory | GET /api/devices, GET /api/devices/{device_id}, GET /devices |
+| Configuration | GET /api/configuration, GET /api/devices/{device_id}/configuration/history, GET /api/devices/{device_id}/configuration/diff, GET /backups |
+| Assurance | GET /api/assurance, GET /api/assurance/history, GET /api/assurance/reports/{report_id}, POST /api/assurance/run, GET /assurance |
 
-## 7. Frontières et limites de confiance
+Il s'agit d'une liste extraite du code, pas d'un résultat de test HTTP pour chacune des routes.
 
-- L'Intent décrit l'état attendu ; il ne prouve pas l'état courant.
-- Oxidized/Git contient un état sauvegardé à une révision donnée ; ce n'est pas une interrogation temps réel.
-- GNS3 décrit le laboratoire simulé ; il ne remplace pas les commandes de vérification opérationnelle IOS.
-- Les états `PASS` de l'audit ne garantissent pas la sécurité complète du routeur ou du commutateur.
-- Une proposition de restauration doit être examinée, approuvée et exécutée selon une procédure contrôlée.
+## 6. Données et artefacts
 
+Les données suivantes sont produites ou utilisées localement :
+
+- Network Intent actif ;
+- inventaire CSV d'Oxidized ;
+- dépôt Git des configurations ;
+- paramètres locaux GNS3 ;
+- rapports de validation et d'audit ;
+- rapports et artefacts de récupération.
+
+Les fichiers actifs, les configurations réelles et les rapports contenant des informations sensibles doivent rester hors de Git. Seuls des exemples synthétiques et des documents expurgés peuvent être publiés.
+
+## 7. Déploiement et état d'exécution observé
+
+Au moment de l'inventaire, le service Oxidized était actif et son interface répondait. En revanche, aucun processus Uvicorn/NCA-R ni service systemd NCA-R n'a été relevé, et aucun processus n'écoutait sur le port applicatif 8000. L'application doit donc être considérée comme présente dans le répertoire de travail, mais non démarrée lors de cette vérification.
+
+Consulter [PROJECT_STATUS.md](PROJECT_STATUS.md) pour les détails et la distinction entre code serveur, code publié et tests réellement effectués.
+
+## 8. Frontières de confiance
+
+- un snapshot Git est une preuve de ce qui a été sauvegardé, pas de l'état courant ;
+- GNS3 fournit des métadonnées de laboratoire, pas une preuve complète de fonctionnement ;
+- un résultat PASS est limité à la règle évaluée ;
+- les rapports doivent conserver leurs métadonnées de provenance ;
+- une restauration doit être revue, approuvée et appliquée par une procédure contrôlée ;
+- les services externes et NCA-R doivent être surveillés séparément.

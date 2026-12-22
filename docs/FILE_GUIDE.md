@@ -1,90 +1,147 @@
-# Guide des fichiers du dépôt NCA-R
+# Guide des fichiers et de leur synchronisation
 
-Ce guide décrit les **28 fichiers suivis par Git dans la version de référence** avant l'ajout de cette documentation, ainsi que les documents créés dans ce commit. Les répertoires de données locales et les fichiers générés ne sont volontairement pas versionnés.
+## 1. Comment lire ce guide
 
-## 1. Fichiers à la racine
+Deux arbres de fichiers ont été comparés le 22 décembre 2026 :
 
-| Fichier | Rôle |
+1. la branche publique main de GitHub, qui contient la version initiale publiée et la documentation ;
+2. le répertoire /home/toufik/network-project sur le serveur Debian, qui contient davantage de modules et de fichiers d'interface.
+
+**Un fichier recensé sur le serveur n'est pas nécessairement déjà présent dans GitHub.** Les sections ci-dessous distinguent les sources publiées de celles qui restent à synchroniser. Les descriptions des fichiers supplémentaires côté serveur sont établies à partir de leur chemin, nom et taille relevés dans l'inventaire ; leur revue fonctionnelle détaillée reste à faire.
+
+## 2. Fichiers présents dans la version publique de base
+
+| Fichier ou dossier | Rôle |
 |---|---|
-| `.gitignore` | Exclut les environnements virtuels, caches Python, secrets, clés, fichiers de configurations réseau, preuves locales, rapports générés, journaux et sauvegardes temporaires. |
-| `README.md` | Présentation du projet, de ses objectifs, de son architecture, de son état et des liens vers la documentation. |
-| `requirements.txt` | Dépendances Python directes de la plateforme : FastAPI, Uvicorn et Jinja2. Oxidized, Git et GNS3 sont des composants externes ou système. |
+| .gitignore | Exclusions Git pour environnements, secrets, configurations locales, rapports et fichiers temporaires. |
+| README.md | Présentation du projet et points d'entrée de la documentation. |
+| requirements.txt | Dépendances Python déclarées par la version publiée. |
+| audit/security_audit.py | Moteur d'audit des configurations Cisco IOS. |
+| intent/network_intent.example.json | Modèle public de Network Intent. |
+| nca_platform/main.py | Application FastAPI de base et routes initiales. |
+| nca_platform/services/dashboard.py | Préparation des données du Dashboard. |
+| nca_platform/services/gns3_discovery.py | Découverte via l'API GNS3. |
+| nca_platform/services/gns3_service.py | Service d'accès aux paramètres et données GNS3. |
+| nca_platform/services/topology.py | Représentation de la topologie. |
+| nca_platform/static/css/dashboard.css | Styles du Dashboard initial. |
+| nca_platform/templates/dashboard.html | Template Jinja2 du Dashboard initial. |
+| recovery/recovery_assistant.py | Outil CLI de préparation d'une récupération. |
+| validation/engine/validator.py | Moteur de validation des configurations. |
+| validation/parsers/ios.py | Fonctions de parsing Cisco IOS. |
+| validation/rules/net_004_trunk_mode.py | Contrôle NET-004. |
+| validation/rules/net_005_trunk_allowed_vlans.py | Contrôle NET-005. |
+| validation/rules/net_006_native_vlan.py | Contrôle NET-006. |
+| validation/sources/oxidized_git.py | Connecteur en lecture du dépôt Git Oxidized. |
+| validation/**/__init__.py | Marqueurs de packages Python et du répertoire de tests. |
 
-## 2. Audit de sécurité
+La branche publique comprend également les fichiers de documentation listés à la fin de ce document.
 
-| Fichier | Rôle |
+## 3. Modules présents dans le répertoire serveur mais absents de la version publique de base
+
+### 3.1 Services backend supplémentaires
+
+| Fichier recensé sur Debian | Fonction représentée par son nom et son emplacement |
 |---|---|
-| `audit/security_audit.py` | Parse les configurations Cisco IOS et exécute les contrôles de sécurité. Produit des rapports JSON et Markdown par équipement et un résumé global. |
+| nca_platform/services/assurance.py | Service de la fonctionnalité Assurance. |
+| nca_platform/services/configuration.py | Opérations de consultation de configuration. |
+| nca_platform/services/configuration_diff.py | Calcul et traitement des différences de configuration. |
+| nca_platform/services/inventory.py | Fonctions d'inventaire des équipements. |
+| nca_platform/services/topology_reconciliation.py | Rapprochement de topologies. |
+| nca_platform/services/topology_view.py | Préparation des données d'affichage de la topologie. |
 
-Le moteur lit par défaut les fichiers `audit/input/*.cfg`. Ce répertoire et les rapports sont ignorés par Git : les configurations réelles ne doivent pas être publiées.
+### 3.2 Fichiers CSS
 
-## 3. Network Intent
-
-| Fichier | Rôle |
+| Fichier | Interface concernée |
 |---|---|
-| `intent/network_intent.example.json` | Exemple de modèle déclaratif : équipements, serveur de gestion, VLAN, interfaces, liens, politiques et périmètre de validation. |
+| nca_platform/static/css/assurance.css | Assurance |
+| nca_platform/static/css/backups.css | Backups |
+| nca_platform/static/css/devices.css | Devices |
+| nca_platform/static/css/shell.css | Structure et navigation partagées |
+| nca_platform/static/css/topology.css | Topology |
 
-Le fichier actif `intent/network_intent.json` est local et ignoré par Git. Il est créé à partir de l'exemple puis adapté au laboratoire.
+Le fichier dashboard.css est également présent sur le serveur.
 
-## 4. Plateforme Web
+### 3.3 Fichiers JavaScript
 
-| Fichier | Rôle |
+| Fichier | Interface concernée |
 |---|---|
-| `nca_platform/__init__.py` | Marque le package Python de la plateforme. |
-| `nca_platform/main.py` | Initialise FastAPI, monte les fichiers statiques, déclare les routes API et sert le Dashboard. |
-| `nca_platform/routes/__init__.py` | Marque le package destiné aux routes. Aucun module de route séparé n'est actuellement présent. |
-| `nca_platform/services/__init__.py` | Marque le package des services de la plateforme. |
-| `nca_platform/services/dashboard.py` | Lit le Network Intent et le dernier rapport de validation afin de préparer les données affichées dans le Dashboard. |
-| `nca_platform/services/gns3_discovery.py` | Implémente le client HTTP GNS3, l'authentification Basic et la normalisation des projets, nœuds, ports et liens. |
-| `nca_platform/services/gns3_service.py` | Charge les paramètres GNS3 depuis le fichier local protégé et fournit les fonctions de lecture des projets et de la topologie. |
-| `nca_platform/services/topology.py` | Transforme le Network Intent en représentation de topologie de conception : nœuds, interfaces et liens attendus. |
-| `nca_platform/static/css/dashboard.css` | Mise en forme CSS du Dashboard. |
-| `nca_platform/templates/dashboard.html` | Template Jinja2 du Dashboard : synthèse, inventaire déclaré, derniers résultats et informations du rapport. |
+| nca_platform/static/js/assurance.js | Actions et affichage Assurance |
+| nca_platform/static/js/backups.js | Actions et affichage Backups |
+| nca_platform/static/js/devices.js | Actions et affichage Devices |
+| nca_platform/static/js/topology.js | Actions et affichage Topology |
 
-## 5. Recovery Assistant
+### 3.4 Templates HTML
 
-| Fichier | Rôle |
+| Fichier | Page ou fragment |
 |---|---|
-| `recovery/recovery_assistant.py` | Outil CLI qui compare une configuration actuelle à une référence, calcule les empreintes SHA-256 et génère un diff inversé ainsi qu'un plan de restauration à valider manuellement. |
+| nca_platform/templates/assurance.html | Page Assurance |
+| nca_platform/templates/backups.html | Page Backups |
+| nca_platform/templates/devices.html | Page Devices |
+| nca_platform/templates/topology.html | Page Topology |
+| nca_platform/templates/_sidebar.html | Fragment de navigation partagé |
+| nca_platform/templates/dashboard.html | Dashboard, version présente sur le serveur |
 
-## 6. Network Compliance
+Ces fichiers ont été recensés dans l'arbre local. Ils doivent être récupérés et examinés avant leur ajout à GitHub ; ce guide ne remplace pas la revue du code source.
 
-| Fichier | Rôle |
+## 4. Fichiers de configuration et données locales à ne pas publier
+
+| Élément local | Raison de l'exclusion |
 |---|---|
-| `validation/__init__.py` | Initialise le package Validation. |
-| `validation/engine/__init__.py` | Initialise le package du moteur. |
-| `validation/engine/validator.py` | Orchestre la lecture de l'Intent, le chargement du snapshot Oxidized/Git, l'analyse IOS, l'exécution des règles et l'écriture du rapport JSON. |
-| `validation/parsers/__init__.py` | Initialise le package des parseurs. |
-| `validation/parsers/ios.py` | Fournit des fonctions utilitaires pour retrouver une section d'interface et extraire des paramètres trunk IOS. |
-| `validation/rules/__init__.py` | Initialise le package des règles. |
-| `validation/rules/net_004_trunk_mode.py` | Règle NET-004 : contrôle du mode Trunk attendu pour une interface. |
-| `validation/rules/net_005_trunk_allowed_vlans.py` | Règle NET-005 : contrôle des VLAN autorisés sur une interface par rapport à l'Intent. |
-| `validation/rules/net_006_native_vlan.py` | Règle NET-006 : contrôle du Native VLAN attendu. |
-| `validation/sources/__init__.py` | Initialise le package des sources de données. |
-| `validation/sources/oxidized_git.py` | Lit les configurations et les métadonnées d'historique dans le dépôt Git local d'Oxidized. |
-| `validation/tests/__init__.py` | Initialise le package de tests. Aucun fichier de test automatisé concret n'est actuellement versionné dans ce répertoire. |
+| intent/network_intent.json | Intent actif adapté au laboratoire ; peut contenir des adresses et informations internes. |
+| nca_platform/config/device_mapping.local.json | Mapping local des équipements ; peut révéler des détails d'infrastructure. |
+| ~/.config/nca-r/gns3.json | Paramètres locaux du contrôleur GNS3 ; peut contenir des identifiants. |
+| /var/lib/oxidized/config | Configuration du service externe ; potentiellement sensible. |
+| /var/lib/oxidized/router.db | Inventaire des nœuds et paramètres de connexion. |
+| /var/lib/oxidized/repo.git | Historique des configurations réelles des équipements. |
+| audit/reports/, validation/reports/, reports/ | Rapports générés pouvant contenir des informations du laboratoire. |
+| *.cfg réels | Configurations réseau confidentielles. |
+| *.before-*, copies et sauvegardes temporaires | Fichiers de travail qui ne doivent pas être publiés comme source officielle. |
 
-## 7. Documentation ajoutée
+Ne jamais utiliser git add -f pour contourner ces protections sans avoir examiné le contenu et confirmé qu'il est expurgé.
 
-| Fichier | Rôle |
+## 5. Routes API recensées dans le code du serveur
+
+L'analyse statique de nca_platform/main.py a identifié les routes suivantes :
+
+| Domaine | Routes |
 |---|---|
-| `docs/ARCHITECTURE.md` | Décrit les composants, les flux de données, les diagrammes et les frontières entre données sauvegardées et données découvertes. |
-| `docs/FILE_GUIDE.md` | Référence fichier par fichier du dépôt. |
-| `docs/INSTALLATION.md` | Procédure d'installation, configuration des dépendances externes et commandes d'exploitation. |
-| `docs/SECURITY_AND_VALIDATION.md` | Détaille les règles, les statuts, les sources de preuve et les limites d'interprétation. |
-| `docs/PROJECT_STATUS.md` | Distingue les capacités présentes sur GitHub, les travaux locaux non publiés et les prochaines étapes. |
+| Santé / Dashboard | /api/health, /api/dashboard, / |
+| GNS3 / Topology | /api/gns3/projects, /api/topology, /api/topology/reconciliation, /api/topology/view, /topology |
+| Devices | /api/devices, /api/devices/{device_id}, /devices |
+| Configuration / Backups | /api/configuration, /api/devices/{device_id}/configuration/history, /api/devices/{device_id}/configuration/diff, /backups |
+| Assurance | /api/assurance, /api/assurance/history, /api/assurance/reports/{report_id}, /api/assurance/run, /assurance |
 
-## 8. Éléments volontairement absents du dépôt
+Cette liste décrit des déclarations relevées dans le code. Elle ne signifie pas que chaque endpoint a été validé par un test HTTP.
 
-Les répertoires suivants sont ignorés ou ne sont pas encore implémentés dans la version publiée :
+## 6. Rapports et état des données générées
 
-- configurations réelles et fichiers `.cfg` ;
-- identifiants et paramètres GNS3 locaux ;
-- dépôt Git Oxidized et sa base de nœuds ;
-- rapports de validation, d'audit et de restauration ;
-- playbooks Ansible ;
-- module complet de gestion CRUD de l'inventaire ;
-- générateur de rapport HTML consolidé.
+Lors de l'inventaire serveur, les répertoires contenaient :
 
-Cette séparation évite de publier des secrets, des configurations sensibles ou des données générées propres au laboratoire.
+- validation/reports/ : 5 fichiers ;
+- audit/reports/ : 35 fichiers ;
+- reports/ : 2 fichiers.
 
+Ces nombres décrivent l'état du disque à la date du relevé. Ils ne doivent pas être interprétés comme un nombre de tests réussis, ni comme une obligation de publier ces rapports.
+
+## 7. Documentation
+
+| Fichier | Contenu |
+|---|---|
+| docs/ARCHITECTURE.md | Architecture, couches, flux et frontières entre NCA-R et les outils externes. |
+| docs/FILE_GUIDE.md | Présent guide de fichiers et de synchronisation. |
+| docs/INSTALLATION.md | Installation, configuration locale et exécution. |
+| docs/SECURITY_AND_VALIDATION.md | Règles de validation, audit, preuves et limites. |
+| docs/PROJECT_STATUS.md | État GitHub, état serveur et travaux de synchronisation. |
+
+## 8. Synchronisation du code serveur
+
+Avant de publier les fichiers supplémentaires :
+
+1. créer une archive des sources de ~/network-project depuis le serveur ;
+2. exclure .venv, configurations locales, secrets, fichiers de sauvegarde et rapports sensibles ;
+3. comparer chaque fichier de l'archive à celui de la branche main ;
+4. examiner les différences avant tout remplacement ;
+5. exécuter les contrôles de syntaxe et les tests ;
+6. publier les sources et cette documentation dans un commit cohérent.
+
+Ne pas reconstruire manuellement les fichiers manquants à partir de ce guide ou d'extraits de conversation.

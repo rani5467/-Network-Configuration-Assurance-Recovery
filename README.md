@@ -1,129 +1,130 @@
 # NCA-R — Network Configuration Assurance & Recovery
 
-> **Projet académique BTS ASRI — prototype de laboratoire.**  
-> NCA-R vise à améliorer la traçabilité des configurations réseau, à vérifier certains paramètres techniques et de sécurité, et à préparer une restauration assistée. Le dépôt décrit l'état réellement versionné sur la branche `main` ; les fonctions locales non encore publiées sont signalées séparément dans [l'état du projet](docs/PROJECT_STATUS.md).
+> Projet académique BTS ASRI — plateforme de laboratoire en cours de développement.
 
-## 1. Problématique
+NCA-R est le projet développé dans le cadre de ce travail. Il vise à analyser, vérifier et documenter l'état des configurations réseau, à réaliser des contrôles de conformité et de sécurité, et à préparer une récupération assistée.
 
-Dans un réseau d'entreprise, les configurations des routeurs et commutateurs évoluent au fil des changements. Sans méthode centralisée, l'administrateur peut rencontrer plusieurs difficultés :
+## 1. Identité du projet
 
-- retrouver rapidement une configuration antérieure après une modification ;
-- identifier précisément les lignes ajoutées ou supprimées entre deux versions ;
-- vérifier que les VLAN, les trunks et les paramètres de sécurité respectent une politique définie ;
-- conserver des preuves datées et liées à la version de configuration contrôlée ;
-- préparer une restauration sans appliquer aveuglément une ancienne configuration.
+NCA-R est une plateforme d'assurance des configurations réseau. Ses fonctions sont complémentaires :
 
-NCA-R propose une chaîne d'outils qui relie les sauvegardes versionnées, le contrôle de conformité, l'audit de sécurité et la préparation d'une restauration supervisée.
+- **Configuration Management** : consulter les configurations sauvegardées, leur historique et les différences entre versions.
+- **Network Compliance** : comparer des paramètres réseau à un état attendu décrit dans un *Network Intent*.
+- **Security Audit** : examiner des configurations Cisco IOS à la recherche de paramètres faibles ou de non-conformités ciblées.
+- **Assurance** : lancer et présenter les résultats des contrôles et leur historique.
+- **Recovery Assistance** : comparer une configuration actuelle à une référence et préparer un plan de retour contrôlé.
+- **Topology** : découvrir et représenter la topologie du laboratoire à partir des informations disponibles via GNS3.
 
-## 2. Objectif général
+### Oxidized est un outil externe, pas le projet NCA-R
 
-Concevoir et expérimenter un système de **Network Configuration Assurance & Recovery** pour un laboratoire réseau, principalement fondé sur Cisco IOS, Oxidized, Git, Python et GNS3.
+[Oxidized](https://github.com/ytti/oxidized) est un logiciel open source indépendant, spécialisé dans la collecte et la sauvegarde des configurations réseau. NCA-R l'intègre comme source externe de configurations versionnées.
 
-Le système doit permettre de :
+NCA-R ne cherche pas à réimplémenter Oxidized. Dans le laboratoire actuel, Oxidized collecte les configurations, puis les enregistre dans un dépôt Git. Les composants NCA-R lisent ces données afin d'effectuer leurs propres opérations d'analyse, de validation, d'audit et de préparation de récupération. L'interface Web d'Oxidized reste celle de cet outil externe.
 
-1. centraliser l'historique des configurations à l'aide d'Oxidized et de Git ;
-2. définir l'état attendu du réseau dans un fichier *Network Intent* ;
-3. comparer les configurations sauvegardées aux règles définies ;
-4. analyser certains paramètres de sécurité Cisco IOS ;
-5. découvrir la topologie du laboratoire à travers l'API GNS3 ;
-6. générer des éléments de preuve et préparer un plan de restauration contrôlé.
+## 2. Problématique
+
+Dans un réseau d'entreprise, les configurations des routeurs et commutateurs évoluent au fil des interventions. L'administrateur doit pouvoir retrouver une version antérieure, comprendre les changements, vérifier certains paramètres selon une politique définie et préparer une récupération sans restaurer aveuglément un ancien fichier.
+
+NCA-R étudie comment relier l'historique des configurations à des contrôles de conformité, à un audit de sécurité et à une procédure de récupération supervisée.
 
 ## 3. Architecture générale
 
-Le schéma ci-dessous représente les composants présents dans le dépôt. Il distingue les sources de données : GNS3 fournit la topologie du laboratoire, tandis qu'Oxidized/Git fournit les configurations sauvegardées.
+~~~mermaid
+flowchart TB
+  subgraph EXT["Outils et sources externes"]
+    DEV["Routeurs et commutateurs"]
+    OX["Oxidized<br/>outil externe de sauvegarde"]
+    GIT[("Dépôt Git Oxidized")]
+    GNS3["Contrôleur GNS3 / API"]
+    DEV --> OX --> GIT
+  end
 
-```mermaid
-flowchart LR
-    GNS3["GNS3 Controller API<br/>Nœuds, ports et liens"]
-    OX["Oxidized"]
-    GIT[("Dépôt Git Oxidized<br/>Versions des configurations")]
-    INTENT["Network Intent<br/>network_intent.json"]
-    IOS["Fichiers Cisco IOS<br/>audit/input/*.cfg"]
-    DISC["GNS3 Discovery"]
-    VAL["Network Compliance<br/>NET-004 / NET-005 / NET-006"]
+  subgraph NCA["NCA-R — plateforme développée"]
+    INTENT["Network Intent"]
+    CFG["Configuration & Diff"]
+    VAL["Network Compliance"]
     AUD["Security Audit"]
+    ASS["Assurance"]
     REC["Recovery Assistant"]
-    API["FastAPI<br/>API et Dashboard"]
-    OUT["Preuves JSON / Markdown<br/>Diff et plan de restauration"]
-
-    GNS3 --> DISC --> API
-    OX --> GIT
+    TOP["Topology & Reconciliation"]
+    WEB["FastAPI / interface Web"]
+    GIT --> CFG
     GIT --> VAL
     INTENT --> VAL
-    IOS --> AUD
-    GIT --> REC
-    IOS --> REC
-    VAL --> OUT
-    AUD --> OUT
-    REC --> OUT
-    OUT --> API
-```
+    CFG --> WEB
+    VAL --> ASS
+    AUD --> ASS
+    VAL --> WEB
+    AUD --> WEB
+    REC --> WEB
+    GNS3 --> TOP --> WEB
+  end
+~~~
 
-## 4. Fonctionnalités dans la version publiée
+Cette vue est conceptuelle. La présence d'un fichier ou d'une route ne prouve pas à elle seule qu'un module est démarré ou que toutes ses intégrations fonctionnent. L'état précis de synchronisation entre le serveur Debian et GitHub est documenté dans [PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
-| Composant | Fonction | État dans le dépôt `main` |
-|---|---|---|
-| Oxidized / Git | Lire l'historique versionné des configurations | Connecteur de lecture utilisé par le moteur de validation ; Oxidized reste un service externe |
-| Network Intent | Décrire les équipements, interfaces, VLAN, liens et le périmètre de validation | Exemple JSON versionné ; le fichier actif est local |
-| Network Compliance | Vérifier le mode trunk, les VLAN autorisés et le Native VLAN | Moteur Python CLI avec NET-004, NET-005 et NET-006 |
-| Security Audit | Examiner des fichiers Cisco IOS sauvegardés | Moteur Python CLI ; rapports JSON et Markdown |
-| GNS3 Discovery | Découvrir projets, nœuds, ports et liens via l'API GNS3 | Client et endpoints FastAPI présents |
-| Dashboard | Présenter l'inventaire déclaré et le dernier rapport de validation | Première interface FastAPI/Jinja2 |
-| Recovery Assistant | Comparer une configuration actuelle à une référence et préparer un plan | Outil CLI ; aucune connexion ni application de configuration |
-| Rapport HTML consolidé | Produire un rapport HTML réunissant les audits | **Non présent dans la version publiée** |
+## 4. Modules NCA-R
 
-Le détail du périmètre et des éléments locaux non encore synchronisés est indiqué dans [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+| Module | Responsabilité |
+|---|---|
+| Configuration | Accès aux configurations et à leurs métadonnées |
+| Configuration Diff | Comparaison entre versions et présentation des changements |
+| Network Intent | Définition déclarative de l'état réseau attendu |
+| Validation / Network Compliance | Règles NET-004, NET-005 et NET-006 dans la base publiée |
+| Security Audit | Contrôles ciblés de sécurité sur des configurations Cisco IOS |
+| Assurance | Orchestration et présentation des validations et de leur historique |
+| Recovery Assistant | Diff inversé, empreintes et plan de récupération soumis à revue humaine |
+| Inventory | Fonctions de gestion et de présentation de l'inventaire |
+| GNS3 Discovery / Topology | Découverte des projets, nœuds, ports et liens, puis représentation et rapprochement de la topologie |
+| Dashboard / API | Accès aux fonctions et présentation des informations |
+
+Le [guide des fichiers](docs/FILE_GUIDE.md) distingue les fichiers de la branche publique de ceux recensés dans le répertoire de travail du serveur.
 
 ## 5. Technologies
 
-- **Python 3.11** : moteur de validation, audit et préparation de restauration.
-- **FastAPI** et **Uvicorn** : API et application web initiale.
-- **Jinja2, HTML et CSS** : rendu du Dashboard.
-- **Oxidized** : collecte et sauvegarde périodique des configurations (service externe).
-- **Git** : historique, commits et versions de configuration.
-- **GNS3 API** : découverte de la topologie du laboratoire.
-- **JSON** : Network Intent, paramètres et rapports.
+- **Python 3.11** : logique applicative et moteurs d'analyse.
+- **FastAPI / Uvicorn** : API et serveur de l'application Web.
+- **Jinja2, HTML, CSS et JavaScript** : interface Web.
+- **Git** : historique des versions de configuration.
+- **Oxidized** : outil tiers de collecte et de sauvegarde, exploité séparément.
+- **GNS3 API** : source externe pour la découverte du laboratoire.
+- **JSON** : Network Intent, paramètres locaux et rapports.
 
-Le code d'analyse et les règles actuellement présentes ciblent principalement les configurations **Cisco IOS**. La propriété `MULTI_VENDOR` de l'exemple d'Intent ne signifie pas que des parseurs multi-constructeurs sont déjà disponibles.
+Les règles et parseurs actuellement recensés ciblent principalement Cisco IOS. La présence d'un champ multi-vendeur dans un exemple d'Intent ne signifie pas qu'une prise en charge multi-vendeur a déjà été testée.
 
-## 6. Démarrage rapide
+## 6. Démarrage de la version publiée
 
-Les instructions détaillées, y compris la configuration locale d'Oxidized et de GNS3, se trouvent dans [docs/INSTALLATION.md](docs/INSTALLATION.md).
-
-```bash
+~~~bash
 git clone https://github.com/rani5467/-Network-Configuration-Assurance-Recovery.git nca-r
 cd nca-r
-
 python3.11 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-
 cp intent/network_intent.example.json intent/network_intent.json
-
 uvicorn nca_platform.main:app --host 127.0.0.1 --port 8000
-```
+~~~
 
-Ouvrir ensuite [http://127.0.0.1:8000](http://127.0.0.1:8000). La documentation interactive de l'API est disponible sur [http://127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs).
-
-> Le fichier `intent/network_intent.json`, les configurations réelles, les identifiants et les rapports générés ne doivent pas être publiés. L'exemple fourni utilise des plages d'adresses réservées à la documentation : adaptez-le à votre laboratoire avant toute exécution.
+Les étapes de configuration des outils externes et des données locales sont décrites dans [INSTALLATION.md](docs/INSTALLATION.md). Les fichiers actifs de laboratoire, les identifiants, les sauvegardes réelles et les rapports sensibles ne doivent pas être ajoutés au dépôt.
 
 ## 7. Limites importantes
 
-- Le moteur de validation lit le dernier snapshot du dépôt Git Oxidized ; il ne réalise pas une interrogation SSH en direct du commutateur.
-- La découverte GNS3 décrit les nœuds et les liens du projet GNS3. Elle ne prouve pas, à elle seule, l'état opérationnel réel d'une interface Cisco.
-- Le moteur Security Audit analyse des fichiers de configuration sauvegardés et des éléments de preuve manuels facultatifs. Il ne garantit pas la sécurité globale d'un équipement.
-- Le Recovery Assistant produit un diff inversé et un plan de revue. Il ne se connecte pas aux équipements et n'applique aucune commande.
-- Le dépôt ne contient pas encore de playbooks Ansible, de CRUD complet d'inventaire, de tests automatisés détaillés ni de générateur de rapport HTML consolidé.
+- Oxidized est un composant externe ; il collecte les configurations. NCA-R exploite les données versionnées qu'il rend disponibles.
+- Le connecteur Git lit un snapshot historisé ; cela ne constitue pas une interrogation SSH en direct d'un équipement.
+- GNS3 fournit une représentation du laboratoire ; elle ne prouve pas à elle seule l'état opérationnel réel des interfaces.
+- Le moteur Security Audit effectue des contrôles ciblés et ne garantit pas la sécurité globale d'un équipement.
+- Le Recovery Assistant prépare une analyse et un plan. Il n'applique pas automatiquement une configuration sur un routeur ou un commutateur.
+- Les fonctions présentes sur le serveur ne sont pas toutes synchronisées dans la branche GitHub. Consulter l'état du projet avant de considérer un clone public comme identique au serveur.
+- Ansible n'est pas une dépendance identifiée dans l'environnement inspecté et aucun playbook Ansible n'a été recensé.
 
 ## 8. Documentation
 
-- [Architecture et flux de données](docs/ARCHITECTURE.md)
-- [Guide de tous les fichiers versionnés](docs/FILE_GUIDE.md)
+- [Architecture technique](docs/ARCHITECTURE.md)
+- [Guide des fichiers](docs/FILE_GUIDE.md)
 - [Installation et exploitation](docs/INSTALLATION.md)
-- [Règles d'audit, preuves et limites](docs/SECURITY_AND_VALIDATION.md)
-- [État du projet et feuille de route](docs/PROJECT_STATUS.md)
+- [Sécurité, validation et preuves](docs/SECURITY_AND_VALIDATION.md)
+- [État du projet et synchronisation](docs/PROJECT_STATUS.md)
 
-## 9. Sécurité et utilisation académique
+## 9. Cadre d'utilisation
 
-NCA-R est un prototype de laboratoire, pas une solution certifiée pour un réseau de production. Utilisez des équipements virtuels ou des configurations de test. Protégez les fichiers de configuration, les identifiants GNS3 et les rapports d'audit. Toute restauration doit être relue et approuvée par un administrateur avant une éventuelle application manuelle.
-
+NCA-R est un prototype académique de laboratoire, et non une solution certifiée pour un réseau de production. Utiliser des équipements virtuels ou des configurations de test. Protéger les configurations réelles, les identifiants GNS3, les clés et les rapports. Toute restauration doit faire l'objet d'une revue et d'une approbation humaines.

@@ -1003,8 +1003,8 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
         "source_file": str(path.relative_to(ROOT)),
         "audited_at": datetime.now(timezone.utc).isoformat(),
         "audit_type": (
-            "Hybrid configuration audit with manually recorded live evidence"
-            if evidence else "Offline configuration audit"
+            "Configuration audit with manually recorded live evidence"
+            if evidence or snmp_user_output is not None else "Offline configuration audit"
         ),
         "evidence_file": (
             f"audit/evidence/{path.stem}.json" if evidence else None
@@ -1037,6 +1037,7 @@ def markdown_report(report: dict) -> str:
         f"- Audit type: {report.get('audit_type', 'Offline configuration audit')}",
         f"- Evidence file: {report.get('evidence_file') or 'Not available'}",
         f"- Evidence observed on: {report.get('evidence_observed_on') or 'Not available'}",
+        f"- SNMP user output: {report.get('snmp_user_output_file') or 'Not available'}",
         f"- Overall status: **{report['overall_status']}**",
         "",
         "## Audit Results",
@@ -1055,7 +1056,8 @@ def markdown_report(report: dict) -> str:
         "",
         "## Limitations",
         "",
-        "- Results are based on the saved configuration file only.",
+        "- Configuration-based checks use the saved configuration; SNMP_SECURITY also uses the supplied show snmp user output when available.",
+        "- SNMP user output is captured separately and may become stale; refresh it before each audit run.",
         "- Operational state must be checked separately on the live device.",
         "- PASS does not guarantee that the entire device is secure.",
         "- MANUAL_REVIEW requires administrator assessment.",
@@ -1068,7 +1070,7 @@ def markdown_report(report: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Offline security audit for Cisco IOS configuration files."
+        description="Cisco IOS configuration audit with optional captured show snmp user evidence."
     )
     parser.add_argument(
         "--input-dir",

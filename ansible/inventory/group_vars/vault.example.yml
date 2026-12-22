@@ -1,0 +1,7 @@
+---
+# Copy this file to vault.yml and encrypt it with:
+# ansible-vault encrypt ansible/inventory/group_vars/vault.yml
+# Replace these placeholders before encryption.
+vault_ansible_user: CHANGE_ME
+vault_ansible_password: CHANGE_ME
+vault_enable_password: CHANGE_ME

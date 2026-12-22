@@ -5,6 +5,7 @@ from nca_platform.services.configuration import (
     _git,
     _resolve_device,
 )
+from validation.sources.local_git import device_config_path
 
 
 REDACTED = "<SECRET-REDACTED>"
@@ -125,6 +126,7 @@ def compare_configuration_versions(
     to_commit,
 ):
     device = _resolve_device(device_id)
+    config_path = device_config_path(device)
 
     for commit in (from_commit, to_commit):
         if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
@@ -136,7 +138,7 @@ def compare_configuration_versions(
             "--format=%H",
             "HEAD",
             "--",
-            device,
+            config_path,
         ).stdout.splitlines()
     )
 
@@ -151,12 +153,12 @@ def compare_configuration_versions(
 
     original = _git(
         "show",
-        f"{from_commit}:{device}",
+        f"{from_commit}:{config_path}",
     ).stdout
 
     updated = _git(
         "show",
-        f"{to_commit}:{device}",
+        f"{to_commit}:{config_path}",
     ).stdout
 
     if len(original.encode("utf-8")) > MAX_CONFIG_SIZE:
@@ -198,7 +200,7 @@ def compare_configuration_versions(
 
     return {
         "device_id": device_id,
-        "oxidized_node": device,
+        "inventory_hostname": device,
         "from_version": {
             "commit": from_commit,
             "short_commit": from_commit[:12],

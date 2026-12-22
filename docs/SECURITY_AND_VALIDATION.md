@@ -35,18 +35,21 @@ Le moteur audit/security_audit.py lit les fichiers de configuration IOS locaux f
 |---|---|
 | SSH_VERSION | Présence explicite de SSH version 2 ou détection de SSH version 1 |
 | VTY_TRANSPORT | Transport autorisé sur les lignes VTY ; Telnet ou transport non restreint |
-| VTY_AUTHENTICATION | Méthode d’authentification des lignes VTY |
+| VTY_AUTHENTICATION | Méthode `login local` ou validation du `login authentication <list>` référencé sur les lignes VTY |
+| AAA_CONFIGURATION | Présence de `aaa new-model`, définition des listes AAA login et rejet d’une méthode `none` |
 | VTY_TIMEOUT | Délai d’inactivité EXEC, seuil défini dans le code à 10 minutes |
 | CON_AUTHENTICATION | Authentification déclarée sur la ligne console |
 | AUX_AUTHENTICATION | Authentification déclarée sur la ligne AUX |
-| LOCAL_USER_SECRET | Utilisation de secret plutôt que password et détection du type 5 |
+| LOCAL_USER_SECRET | Vérification de chaque compte local : Type 8/9 accepté par la politique du prototype, Type 5 en revue manuelle, champ `password` ou Type 0 en échec |
 | ENABLE_SECRET | Présence d’un enable secret |
 | MANAGEMENT_VLAN | Présence de l’interface SVI de gestion et vérification partielle du VLAN |
 | TRUNK_VLAN_RESTRICTION | Présence et interprétation d’une liste explicite de VLAN autorisés |
-| SNMP_SECURITY | Détection des communautés SNMP et de certains paramètres SNMPv3 |
+| SNMP_SECURITY | Détection des communautés v1/v2c dans la configuration et vérification des protocoles de chaque utilisateur via la sortie opérationnelle `show snmp user` (SHA + AES exigés par la politique du prototype) |
 | HTTP_MANAGEMENT | Détection du serveur HTTP non chiffré |
 | LOGGING | Détection d’un serveur Syslog distant ou d’une journalisation locale |
 | ACL_POLICY | Présence d’ACL et détection d’au moins un point d’application |
+
+Le contrôle AAA vérifie que la liste référencée existe, que `aaa new-model` est actif et que la liste ne contient pas `none`. Il ne vérifie pas la disponibilité d’un serveur TACACS+/RADIUS. Le contrôle SNMPv3 ne déduit pas la présence des utilisateurs depuis `running-config` : IOS peut ne pas afficher complètement ces informations. Pour chaque équipement, capturer `show snmp user` et enregistrer sa sortie dans `audit/evidence/<device>.show-snmp-user.txt`. Sans cette preuve, le résultat reste `MANUAL_REVIEW`. Les types 8 et 9 sont acceptés comme politique du prototype ; vérifier leur prise en charge sur l’image IOS cible avant déploiement.
 
 Ces contrôles sont ciblés. Ils ne remplacent pas un audit exhaustif, un contrôle dynamique de l’équipement ou une vérification de la robustesse réelle de chaque secret.
 
@@ -66,7 +69,7 @@ Un statut PASS concerne uniquement la règle évaluée. Il ne signifie pas que l
 ## 5. Sources de preuve
 
 - **Network Compliance :** révision Git, identifiant de blob, dernier changement et snapshot chargé depuis Oxidized.
-- **Security Audit :** fichier IOS local et, pour certains contrôles, preuve de vérification manuelle facultative.
+- **Security Audit :** fichier IOS local et, pour SNMPv3, sortie distincte de la commande live `show snmp user` ; la sortie est conservée localement dans `audit/evidence/` et n’est pas publiée.
 - **GNS3 Discovery :** métadonnées du projet, nœuds, ports et liens à la date de la requête.
 - **Configuration Diff :** deux révisions Git et nombre de valeurs reconnues puis masquées.
 - **Recovery Assistant :** chemins des fichiers comparés et empreintes SHA-256.
@@ -81,8 +84,8 @@ Ces politiques ne sont pas identiques. L’écart doit être résolu avant de pr
 
 ## 7. Limites du moteur d’audit
 
-- l’audit est hors ligne et lit audit/input/ ;
-- il n’interroge pas directement les équipements ;
+- l’audit de configuration lit audit/input/ ; il ne se connecte pas directement aux équipements ;
+- la vérification SNMPv3 utilise une sortie `show snmp user` capturée manuellement et n’est pas encore collectée automatiquement ;
 - il n’est pas alimenté automatiquement par Oxidized ;
 - une commande présente dans un fichier ne prouve pas toujours que le paramètre est opérationnel ;
 - la présence d’une ACL ne prouve pas que les règles sont correctes ;
@@ -102,11 +105,11 @@ Ne pas considérer le masquage comme une autorisation de publier des configurati
 
 ## 9. Tests à réaliser et preuves à conserver
 
-Le package validation/tests/ ne contient actuellement aucun fichier de test unitaire réel. Les scénarios de test suivants doivent être ajoutés et consignés :
+Le dossier audit/tests/ contient une suite ciblée de 8 tests avec des fixtures positives et négatives pour SNMPv3, les comptes locaux et AAA. Lancer : `python3 -m unittest discover -s audit/tests -v`. Le package validation/tests/ ne contient toujours pas de tests unitaires réels. Les scénarios complémentaires suivants restent à ajouter et à consigner :
 
 1. pour chaque règle NET, un cas conforme, un cas non conforme et un cas incomplet ;
-2. tests Security Audit pour chaque catégorie contrôlée ;
-3. cas avec syntaxes non prises en charge afin de vérifier le statut de revue ;
+2. étendre les tests Security Audit aux autres catégories de contrôle, au-delà de SNMPv3, des comptes locaux et d’AAA ;
+3. cas avec syntaxes IOS non prises en charge afin de vérifier le statut de revue ;
 4. tests de diff avec secrets synthétiques et vérification du masquage ;
 5. test d’absence de snapshot et de mapping incorrect ;
 6. test Recovery Assistant avec baseline/current, contrôle des SHA-256 et absence de déploiement ;

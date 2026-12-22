@@ -35,17 +35,26 @@ Cette commande installe FastAPI, Uvicorn, Jinja2 et PyYAML.
 
 ## 4. Installer Ansible dans un environnement séparé
 
-Avec Python 3.13 :
+Le serveur Debian 12 précédemment inventorié utilise Python 3.11. Pour ne pas modifier le Python système, la méthode simple recommandée est d’utiliser uv pour installer un Python 3.13 privé dans le compte utilisateur. La documentation officielle uv décrit cette installation gérée : https://docs.astral.sh/uv/guides/install-python/.
+
+Installer uv si nécessaire :
 
 ~~~bash
-python3.13 -m venv ~/.venvs/nca-r-ansible
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source "$HOME/.local/bin/env"
+~~~
+
+Créer l’environnement Ansible :
+
+~~~bash
+uv python install 3.13
+uv venv --python 3.13 ~/.venvs/nca-r-ansible
 source ~/.venvs/nca-r-ansible/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r ansible/requirements-control.txt
+uv pip install -r ansible/requirements-control.txt
 ansible-galaxy collection install -r ansible/requirements.yml
 ~~~
 
-Les versions des collections sont définies dans ansible/requirements.yml. Le plugin network_cli et les modules IOS viennent de ces collections, pas d’ansible-core seul.
+Cette méthode ne remplace pas Python 3.11 du système ni l’environnement NCA-R. Les versions des collections sont définies dans ansible/requirements.yml. Le plugin network_cli et les modules IOS viennent de ces collections, pas d’ansible-core seul.
 
 Quand tu exécutes le Backup Manager Python, rends les binaires Ansible disponibles :
 

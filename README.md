@@ -292,6 +292,7 @@ L’interface est une couche de présentation. Elle ne remplace ni Oxidized ni l
 | docs/INSTALLATION.md | Installation, préparation des sources et exécution des traitements |
 | docs/SECURITY_AND_VALIDATION.md | Règles, interprétation des statuts, preuves et limites |
 | docs/PROJECT_STATUS.md | État de synchronisation et niveau de vérification des composants |
+| docs/ANSIBLE_BACKUP_MIGRATION.md | Proposition de remplacement d’Oxidized par Ansible, Python et Git local ; non implémentée à ce stade |
 
 ## 8. Technologies et prérequis
 
@@ -393,7 +394,7 @@ Les limites suivantes doivent être prises en compte dans le mémoire et avant u
 - Le diff masque plusieurs motifs connus mais doit être testé sur davantage de syntaxes de configuration.
 - Le Recovery Assistant prépare un plan ; il ne restaure pas automatiquement l’équipement.
 - La topologie GNS3 représente le laboratoire et non nécessairement un état opérationnel réel.
-- Aucun fichier de test unitaire réel n’a été recensé dans validation/tests/ ; des tests reproductibles doivent être ajoutés.
+- Les tests ciblés SNMPv3, comptes locaux et AAA se trouvent dans audit/tests/ (8 tests). Le dossier validation/tests/ ne contient toujours pas de tests dédiés aux règles NET-004/005/006.
 - Node.js n’était pas installé lors de la synchronisation du serveur ; la vérification syntaxique des scripts JavaScript reste à réaliser.
 - L’intégration Ansible, Netmiko, Paramiko ou NAPALM n’est pas confirmée dans l’environnement actuel et ne doit pas être annoncée comme déjà implémentée.
 
@@ -405,10 +406,11 @@ Toute restauration réelle nécessite l’identification de l’équipement, la 
 
 ## 14. État de publication
 
-La synchronisation des 23 fichiers source du serveur a été publiée dans la branche :
+État vérifié sur GitHub le 22 décembre 2026 :
 
-- Branche : sync/nca-r-server-source-20261222
-- Commit source : 61e9b04
-- Pull Request : [PR #1 — synchronisation du code NCA-R](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/1)
+- PR #1 — synchronisation des sources NCA-R : fusionnée dans main (commit de fusion `fd5f6e9`).
+- PR #2 — documentation académique et technique : fusionnée dans main (commit de fusion `c2a52b3`).
+- PR #3 — corrections des contrôles SNMPv3, comptes locaux et AAA, avec 8 tests ciblés : fusionnée dans main.
+- Commit main relevé lors de l’analyse de la migration Ansible : `a9d2ef95d2e226af9108979d99ea35671810460f`.
 
-Le Pull Request est destiné à la revue avant fusion. La branche main n’est pas modifiée tant que la PR n’est pas fusionnée.
+Le document `docs/ANSIBLE_BACKUP_MIGRATION.md` décrit une architecture cible proposée. Il ne signifie pas que les playbooks Ansible ou le remplacement d’Oxidized ont déjà été implémentés. La migration doit être réalisée dans une branche dédiée après validation du plan.

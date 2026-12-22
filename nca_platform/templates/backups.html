@@ -18,7 +18,7 @@
     <div>
       <div class="backups-breadcrumb">NCA-R / CONFIGURATION MANAGEMENT / BACKUPS</div>
       <h1>Configuration Backups</h1>
-      <p>Oxidized Git backup coverage, configuration history and version comparison.</p>
+      <p>Ansible backup health, private local Git history and version comparison.</p>
     </div>
     <div class="backups-toolbar">
       <span id="backup-data-status">Loading backup inventory...</span>
@@ -38,7 +38,7 @@
       <div class="backup-panel-heading">
         <div>
           <h2>Backup inventory</h2>
-          <p>Data is read from the Oxidized Git repository.</p>
+          <p>Data is read from the private local Git history created by the Ansible backup manager.</p>
         </div>
       </div>
       <div class="backup-table-wrap">
@@ -46,10 +46,10 @@
           <thead>
             <tr>
               <th>DEVICE</th>
-              <th>OXIDIZED NODE</th>
+              <th>ANSIBLE HOST</th>
               <th>BACKUP</th>
               <th>VERSIONS</th>
-              <th>LATEST CHANGE</th>
+              <th>LAST CONFIGURATION CHANGE</th>
             </tr>
           </thead>
           <tbody id="backup-device-rows">

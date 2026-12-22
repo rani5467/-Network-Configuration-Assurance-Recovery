@@ -241,21 +241,25 @@ def run_backup(
     now: datetime | None = None,
 ) -> dict:
     """Run Ansible, persist successful per-device snapshots and run the audit."""
-    inventory = Path(inventory).resolve()
-    playbook = Path(playbook).resolve()
-    policy_path = Path(policy_path).resolve()
-    data_dir = Path(data_dir).resolve()
+    inventory = Path(inventory).expanduser().resolve()
+    playbook = Path(playbook).expanduser().resolve()
+    policy_path = Path(policy_path).expanduser().resolve()
+    data_dir = Path(data_dir).expanduser().resolve()
+    vault_password_file = (
+        Path(vault_password_file).expanduser().resolve()
+        if vault_password_file else None
+    )
 
     if not playbook.is_file():
         raise BackupError(f"Ansible playbook not found: {playbook}")
-    if vault_password_file and not Path(vault_password_file).is_file():
+    if vault_password_file and not vault_password_file.is_file():
         raise BackupError("Vault password file does not exist.")
 
     policy = _load_policy(policy_path)
     all_hosts = _inventory_hosts(
         inventory,
         runner=runner,
-        vault_password_file=Path(vault_password_file) if vault_password_file else None,
+        vault_password_file=vault_password_file,
     )
     hosts = _select_hosts(all_hosts, limit)
     timestamp_dt = now or utc_now()
@@ -286,7 +290,7 @@ def run_backup(
         "--extra-vars", json.dumps(playbook_vars),
     ]
     if vault_password_file:
-        command.extend(["--vault-password-file", str(Path(vault_password_file).resolve())])
+        command.extend(["--vault-password-file", str(vault_password_file)])
 
     playbook_result = _run(command, timeout=900, env=env, runner=runner)
     ansible_return_code = playbook_result.returncode

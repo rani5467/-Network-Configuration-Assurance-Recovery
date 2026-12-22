@@ -12,6 +12,10 @@ from nca_platform.services.gns3_service import (
     get_project_topology,
 )
 from nca_platform.services.gns3_discovery import GNS3APIError
+from nca_platform.services.topology_reconciliation import load_link_reconciliation
+from nca_platform.services.topology_view import load_topology_view
+from nca_platform.services.inventory import load_inventory_data, get_device_details
+from nca_platform.services.configuration import load_configuration_inventory, get_configuration_history, ConfigurationError, DeviceNotManagedError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,4 +96,279 @@ async def dashboard(request: Request):
         request=request,
         name="dashboard.html",
         context={"data": data},
+    )
+
+
+@app.get("/api/topology/reconciliation", tags=["Topology"])
+def topology_reconciliation():
+    try:
+        return load_link_reconciliation()
+    except (GNS3APIError, RuntimeError, FileNotFoundError, ValueError) as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from error
+
+
+@app.get("/api/topology/view", tags=["Topology"])
+def topology_view():
+    try:
+        return load_topology_view()
+    except (
+        GNS3APIError,
+        RuntimeError,
+        FileNotFoundError,
+        ValueError,
+    ) as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from error
+
+
+@app.get("/topology", response_class=HTMLResponse, tags=["Topology"])
+async def topology_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="topology.html",
+        context={},
+    )
+
+
+@app.get("/api/devices", tags=["Device Management"])
+def devices_inventory():
+    try:
+        inventory = load_inventory_data()
+
+        return {
+            "schema_version": inventory["schema_version"],
+            "generated_at": inventory["generated_at"],
+            "sources": inventory["sources"],
+            "summary": inventory["summary"],
+            "devices": [
+                {
+                    "id": device["id"],
+                    "name": device["name"],
+                    "kind": device["kind"],
+                    "role": device["role"],
+                    "vendor": device["vendor"],
+                    "platform": device["platform"],
+                    "management_ip": device["management_ip"],
+                    "gns3": device["gns3"],
+                    "backup_status": (
+                        device["configuration"]["backup"]["status"]
+                    ),
+                    "assurance": {
+                        "status": device["assurance"]["status"],
+                        "checks": device["assurance"]["checks"],
+                        "counts": device["assurance"]["counts"],
+                    },
+                    "port_count": len(device["ports"]),
+                    "link_count": len(device["links"]),
+                }
+                for device in inventory["devices"]
+            ],
+        }
+
+    except (
+        GNS3APIError, RuntimeError, FileNotFoundError,
+        ValueError, OSError
+    ) as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from error
+
+
+@app.get("/api/devices/{device_id}", tags=["Device Management"])
+def device_details(device_id: str):
+    try:
+        result = get_device_details(device_id)
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Device not found.",
+            )
+
+        return result
+
+    except HTTPException:
+        raise
+    except (
+        GNS3APIError, RuntimeError, FileNotFoundError,
+        ValueError, OSError
+    ) as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from error
+
+
+@app.get("/devices", response_class=HTMLResponse, tags=["Device Management"])
+async def devices_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="devices.html",
+        context={},
+    )
+
+
+@app.get("/api/configuration", tags=["Configuration Management"])
+def configuration_inventory():
+    try:
+        return load_configuration_inventory()
+    except (ConfigurationError, OSError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Configuration repository is unavailable.",
+        ) from error
+
+
+@app.get(
+    "/api/devices/{device_id}/configuration/history",
+    tags=["Configuration Management"],
+)
+def device_configuration_history(
+    device_id: str,
+    limit: int = Query(20, ge=1, le=50),
+):
+    try:
+        return get_configuration_history(device_id, limit=limit)
+    except DeviceNotManagedError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="Device is not managed by Oxidized.",
+        ) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, OSError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Configuration repository is unavailable.",
+        ) from error
+
+
+@app.get(
+    "/api/devices/{device_id}/configuration/diff",
+    tags=["Configuration Management"],
+)
+def device_configuration_diff(
+    device_id: str,
+    from_commit: str = Query(..., min_length=40, max_length=40),
+    to_commit: str = Query(..., min_length=40, max_length=40),
+):
+    from nca_platform.services.configuration_diff import (
+        compare_configuration_versions,
+    )
+
+    try:
+        return compare_configuration_versions(
+            device_id,
+            from_commit,
+            to_commit,
+        )
+
+    except DeviceNotManagedError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="Device is not managed by Oxidized.",
+        ) from error
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        ) from error
+
+    except (ConfigurationError, OSError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Configuration comparison is unavailable.",
+        ) from error
+
+
+@app.get("/backups", response_class=HTMLResponse, tags=["Configuration Management"])
+async def backups_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="backups.html",
+        context={},
+    )
+
+
+@app.get("/api/assurance", tags=["Configuration Assurance"])
+def assurance_latest():
+    from nca_platform.services.assurance import get_latest_assurance_report
+
+    try:
+        report = get_latest_assurance_report()
+        return {"available": report is not None, "report": report}
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read assurance reports.",
+        ) from error
+
+
+@app.get("/api/assurance/history", tags=["Configuration Assurance"])
+def assurance_history(limit: int = Query(30, ge=1, le=100)):
+    from nca_platform.services.assurance import list_assurance_reports
+
+    try:
+        return list_assurance_reports(limit=limit)
+    except (RuntimeError, OSError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read assurance history.",
+        ) from error
+
+
+@app.get(
+    "/api/assurance/reports/{report_id}",
+    tags=["Configuration Assurance"],
+)
+def assurance_report_details(report_id: str):
+    from nca_platform.services.assurance import get_assurance_report
+
+    try:
+        report = get_assurance_report(report_id)
+        if report is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Assurance report not found.",
+            )
+        return report
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read assurance report.",
+        ) from error
+
+
+@app.post("/api/assurance/run", tags=["Configuration Assurance"])
+def assurance_run():
+    from nca_platform.services.assurance import execute_assurance
+
+    try:
+        return execute_assurance()
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Validation could not be completed. Check Intent, Oxidized and server logs.",
+        ) from error
+
+
+@app.get(
+    "/assurance",
+    response_class=HTMLResponse,
+    tags=["Configuration Assurance"],
+)
+async def assurance_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="assurance.html",
+        context={},
     )

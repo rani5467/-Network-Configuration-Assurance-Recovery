@@ -46,9 +46,19 @@ def _load_policy(path: Path) -> dict:
     backup = data.get("backup", {})
     if not isinstance(backup, dict):
         raise BackupError("The 'backup' policy section must be a mapping.")
-    stale_after = backup.get("stale_after_minutes", 90)
-    if not isinstance(stale_after, int) or stale_after <= 0:
-        raise BackupError("backup.stale_after_minutes must be a positive integer.")
+    integer_settings = {
+        "interval_minutes": 60,
+        "stale_after_minutes": 90,
+        "connect_timeout_seconds": 30,
+        "command_timeout_seconds": 45,
+        "retries": 2,
+        "serial": 1,
+    }
+    for key, default_value in integer_settings.items():
+        value = backup.get(key, default_value)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise BackupError(f"backup.{key} must be a positive integer.")
+        backup[key] = value
     return data
 
 
@@ -267,12 +277,20 @@ def run_backup(
     env = os.environ.copy()
     env["ANSIBLE_CONFIG"] = str(ROOT / "ansible" / "ansible.cfg")
 
+    backup_settings = policy.get("backup", {})
+    playbook_vars = {
+        "backup_staging_dir": str(staging_dir),
+        "backup_connect_timeout_seconds": backup_settings["connect_timeout_seconds"],
+        "backup_command_timeout_seconds": backup_settings["command_timeout_seconds"],
+        "backup_retries": backup_settings["retries"],
+        "backup_serial": backup_settings["serial"],
+    }
     command = [
         "ansible-playbook",
         "-i", str(inventory),
         str(playbook),
         "--limit", ",".join(hosts),
-        "--extra-vars", json.dumps({"backup_staging_dir": str(staging_dir)}),
+        "--extra-vars", json.dumps(playbook_vars),
     ]
     if vault_password_file:
         command.extend(["--vault-password-file", str(Path(vault_password_file).resolve())])

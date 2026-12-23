@@ -1,246 +1,204 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>NCA-R | Network Assurance</title>
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}">
-    <link rel="stylesheet" href="/static/css/shell.css">
-    <link rel="stylesheet" href="/static/css/nca-light.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NCA-R | Operations Overview</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/nca-light.css">
 </head>
 <body>
 {% set active_page = "overview" %}
-<div class="app-shell">
+{% set attention = namespace(count=0) %}
+{% for device in data.devices %}
+  {% if device.backup_status != "SUCCESS" or device.backup_freshness != "FRESH" or device.audit_fail > 0 %}
+    {% set attention.count = attention.count + 1 %}
+  {% endif %}
+{% endfor %}
+{% include "_sidebar.html" %}
 
-    {% include "_sidebar.html" %}
+<main class="app-page dashboard-page">
+  <header class="page-header">
+    <div>
+      <div class="breadcrumb">WORKSPACE / OVERVIEW</div>
+      <h1>Network operations</h1>
+      <p class="page-subtitle">A live operational view of device backups, configuration validation and network discovery.</p>
+    </div>
+    <div class="page-actions">
+      <span class="environment-label"><i></i> LOCAL LAB</span>
+      <a class="button button-secondary" href="/devices">View inventory</a>
+      <a class="button button-primary" href="/backups">Open backup operations</a>
+    </div>
+  </header>
 
-    <main class="main-content">
-        <header class="topbar">
-            <div>
-                <div class="breadcrumb">NCA-R / WORKSPACE / OVERVIEW</div>
-                <h1>Network Overview</h1>
-                <p class="page-subtitle">Monitor device inventory, saved configurations and validation status.</p>
-            </div>
-            <div class="topbar-right">
-                <span class="environment-tag"><i></i> LAB ENVIRONMENT</span>
-                <div class="user-avatar">T</div>
-            </div>
-        </header>
+  <section class="overview-metrics" aria-label="Network status summary">
+    <article class="overview-metric">
+      <span class="metric-label">Managed devices</span>
+      <strong>{{ data.summary.total_devices }}</strong>
+      <small>Defined in Network Intent</small>
+    </article>
+    <article class="overview-metric">
+      <span class="metric-label">Fresh backups</span>
+      <strong>{% if data.backup_inventory_available %}{{ [data.summary.backups_available - data.summary.backups_stale, 0]|max }} / {{ data.summary.total_devices }}{% else %}—{% endif %}</strong>
+      <small>Within the freshness policy</small>
+    </article>
+    <article class="overview-metric">
+      <span class="metric-label">Needs attention</span>
+      <strong>{{ attention.count }}</strong>
+      <small>Stale, missing or failed checks</small>
+    </article>
+    <article class="overview-metric">
+      <span class="metric-label">Validation checks</span>
+      <strong>{% if data.latest_report %}{{ data.summary.total_checks }}{% else %}—{% endif %}</strong>
+      <small>{% if data.latest_report %}Latest saved report{% else %}No report generated yet{% endif %}</small>
+    </article>
+  </section>
 
-        <section id="overview" class="hero">
-            <div class="hero-copy">
-                <span class="eyebrow">CONFIGURATION ASSURANCE</span>
-                <h2>Your network configuration,<br>under control.</h2>
-                <p>
-                    Centralized visibility into saved configurations,
-                    validation results and configuration history.
-                </p>
-                <div class="source-label">
-                    <span class="source-dot"></span>
-                    DATA SOURCE: ANSIBLE + PRIVATE LOCAL GIT
-                </div>
-            </div>
-
-            <div class="hero-score">
-                <div class="score-ring">
-                    <strong>
-                        {% if data.summary.total_checks %}
-                            {{ ((data.summary.counts.PASS / data.summary.total_checks) * 100)|round|int }}%
-                        {% else %}
-                            —
-                        {% endif %}
-                    </strong>
-                    <span>PASS RATE</span>
-                </div>
-                {% if data.latest_report %}
-                    <p>{{ data.summary.counts.PASS }} passing checks</p>
-                    <small>{{ data.summary.total_checks }} checks in the latest report</small>
+  <section class="workbench-grid">
+    <section class="work-panel device-work-panel">
+      <div class="panel-heading">
+        <div>
+          <span class="section-kicker">INVENTORY</span>
+          <h2>Managed network devices</h2>
+          <p>Current backup and validation state for every managed device.</p>
+        </div>
+        <a class="text-link" href="/devices">Full inventory →</a>
+      </div>
+      <div class="data-table-wrap">
+        <table class="operations-table">
+          <thead>
+            <tr>
+              <th>DEVICE</th>
+              <th>MANAGEMENT IP</th>
+              <th>PLATFORM</th>
+              <th>BACKUP</th>
+              <th>LAST SUCCESS</th>
+              <th>ASSURANCE</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for device in data.devices %}
+            <tr>
+              <td>
+                <a class="primary-cell-link" href="/devices?device={{ device.id|urlencode }}">{{ device.id }}</a>
+                <small>{{ device.role.replace('_', ' ') }}</small>
+              </td>
+              <td class="mono-cell">{{ device.management_ip or "—" }}</td>
+              <td>{{ device.platform or "—" }}</td>
+              <td>
+                {% if device.backup_status == "SUCCESS" and device.backup_freshness == "FRESH" %}
+                  <span class="state state-good">Fresh</span>
+                {% elif device.backup_status == "SUCCESS" and device.backup_freshness == "STALE" %}
+                  <span class="state state-warn">Stale</span>
+                {% elif device.backup_status in ["MISSING", "FAILED_LAST_ATTEMPT", "HISTORY_ERROR"] %}
+                  <span class="state state-bad">{{ device.backup_status.replace('_', ' ') }}</span>
                 {% else %}
-                    <p>No validation report yet</p>
-                    <small>Run Assurance to generate the first report</small>
+                  <span class="state state-muted">{{ device.backup_status }}</span>
                 {% endif %}
-            </div>
-        </section>
-
-        <section class="metrics-grid">
-            <article class="metric-card">
-                <div class="metric-top">
-                    <span class="metric-icon blue">▦</span>
-                    <span class="metric-caption">MANAGED DEVICES</span>
-                </div>
-                <strong class="metric-value">{{ data.summary.total_devices }}</strong>
-                <span class="metric-description">Devices in Network Intent</span>
-            </article>
-
-            <article class="metric-card">
-                <div class="metric-top">
-                    <span class="metric-icon green">✓</span>
-                    <span class="metric-caption">BACKUPS AVAILABLE</span>
-                </div>
-                <strong class="metric-value">{% if data.backup_inventory_available %}{{ data.summary.backups_available }}<small> / {{ data.summary.total_devices }}</small>{% else %}—{% endif %}</strong>
-                <span class="metric-description">Saved in private local Git</span>
-            </article>
-
-            <article class="metric-card">
-                <div class="metric-top">
-                    <span class="metric-icon violet">◷</span>
-                    <span class="metric-caption">STALE BACKUPS</span>
-                </div>
-                <strong class="metric-value">{% if data.backup_inventory_available %}{{ data.summary.backups_stale }}{% else %}—{% endif %}</strong>
-                <span class="metric-description">Older than the freshness policy</span>
-            </article>
-
-            <article class="metric-card">
-                <div class="metric-top">
-                    <span class="metric-icon red">!</span>
-                    <span class="metric-caption">FAILED FINDINGS</span>
-                </div>
-                <strong class="metric-value">{% if data.latest_report %}{{ data.summary.counts.FAIL }}{% else %}—{% endif %}</strong>
-                <span class="metric-description">{% if data.latest_report %}From the latest validation report{% else %}No validation report yet{% endif %}</span>
-            </article>
-        </section>
-
-        <section id="devices" class="section">
-            <div class="section-heading">
-                <div>
-                    <span class="eyebrow">NETWORK INFRASTRUCTURE</span>
-                    <h2>Device inventory</h2>
-                </div>
-                <span class="section-count">{{ data.devices|length }} DEVICES</span>
-            </div>
-
-            <div class="device-grid">
-                {% for device in data.devices %}
-                <article class="device-card">
-                    <div class="device-heading">
-                        <div class="device-symbol">
-                            {% if device.role == "ROUTER" %}⌘{% else %}▤{% endif %}
-                        </div>
-                        <div class="device-name">
-                            <strong>{{ device.id }}</strong>
-                            <span>{{ device.role.replace('_', ' ') }}</span>
-                        </div>
-                        {% if device.audit_scope %}
-                            <span class="status-pill success">IN SCOPE</span>
-                        {% else %}
-                            <span class="status-pill neutral">NOT AUDITED</span>
-                        {% endif %}
-                    </div>
-
-                    <div class="device-details">
-                        <div><span>Management IP</span><strong>{{ device.management_ip }}</strong></div>
-                        <div><span>Platform</span><strong>{{ device.platform }}</strong></div>
-                        <div><span>Vendor</span><strong>{{ device.vendor }}</strong></div>
-                    </div>
-
-                    <div class="device-footer">
-                        <span class="backup-health">
-                            <b>{{ device.backup_status }}</b>
-                            · {{ device.backup_freshness }}
-                            · {{ device.backup_versions }} versions
-                        </span>
-                        {% if device.audit_scope %}
-                            <span><b class="green-text">{{ device.audit_pass }}</b> passed</span>
-                            <span><b class="red-text">{{ device.audit_fail }}</b> failed</span>
-                            <span>{{ device.audit_checks }} checks</span>
-                        {% else %}
-                            <span class="muted">No checks in current report scope</span>
-                        {% endif %}
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        </section>
-
-        <section id="assurance" class="section">
-            <div class="section-heading">
-                <div>
-                    <span class="eyebrow">CONFIGURATION VALIDATION</span>
-                    <h2>Latest audit results</h2>
-                </div>
-                {% if data.latest_report %}
-                    <span class="section-count">{{ data.latest_report.total_checks }} CHECKS</span>
+                <small>{{ device.backup_versions }} saved versions</small>
+              </td>
+              <td class="date-cell">{{ device.backup_last_success or "Not recorded" }}</td>
+              <td>
+                {% if not data.latest_report %}
+                  <span class="state state-muted">Not run</span>
+                {% elif device.audit_fail > 0 %}
+                  <span class="state state-bad">{{ device.audit_fail }} failed</span>
+                {% elif device.audit_scope %}
+                  <span class="state state-good">{{ device.audit_pass }} passed</span>
+                {% else %}
+                  <span class="state state-muted">Out of scope</span>
                 {% endif %}
-            </div>
+                <small>{% if device.audit_scope %}{{ device.audit_checks }} checks{% else %}No checks{% endif %}</small>
+              </td>
+              <td><a class="row-action" href="/devices?device={{ device.id|urlencode }}">Open</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="empty-cell">No managed devices are defined in Network Intent.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-footnote">
+        Configuration source: <strong>Ansible + private Local Git</strong>
+        <span>·</span>
+        Discovery source: <strong>GNS3</strong>
+      </div>
+    </section>
 
-            <div class="audit-summary">
-                {% for status, count in data.summary.counts.items() %}
-                    {% if count > 0 %}
-                    <div class="audit-stat">
-                        <span class="status-dot {{ status|lower }}"></span>
-                        <strong>{{ count }}</strong>
-                        <span>{{ status.replace('_', ' ') }}</span>
-                    </div>
-                    {% endif %}
-                {% endfor %}
-            </div>
+    <aside class="operations-rail">
+      <section class="work-panel">
+        <div class="panel-heading compact-heading">
+          <div>
+            <span class="section-kicker">ACTION QUEUE</span>
+            <h2>Needs attention</h2>
+          </div>
+          <span class="count-chip">{{ attention.count }}</span>
+        </div>
+        <div class="attention-list">
+        {% for device in data.devices %}
+          {% if device.backup_status != "SUCCESS" or device.backup_freshness != "FRESH" or device.audit_fail > 0 %}
+          <a class="attention-item" href="/devices?device={{ device.id|urlencode }}">
+            <span class="attention-marker {% if device.audit_fail > 0 or device.backup_status in ['MISSING', 'FAILED_LAST_ATTEMPT', 'HISTORY_ERROR'] %}marker-danger{% else %}marker-warning{% endif %}"></span>
+            <span class="attention-copy">
+              <strong>{{ device.id }}</strong>
+              <small>
+                {% if device.audit_fail > 0 %}{{ device.audit_fail }} failed validation check(s)
+                {% elif device.backup_status != "SUCCESS" %}Backup: {{ device.backup_status.replace('_', ' ') }}
+                {% elif device.backup_freshness == "STALE" %}Backup is older than policy
+                {% else %}Review device status{% endif %}
+              </small>
+            </span>
+            <span class="attention-arrow">›</span>
+          </a>
+          {% endif %}
+        {% endfor %}
+        {% if attention.count == 0 %}
+          <div class="empty-note">No device currently requires attention.</div>
+        {% endif %}
+        </div>
+        <div class="panel-action-row">
+          <a class="button button-secondary button-full" href="/backups">Review backup status</a>
+        </div>
+      </section>
 
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>RULE</th>
-                            <th>DEVICE / INTERFACE</th>
-                            <th>RESULT</th>
-                            <th>DETAIL</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for result in data.results %}
-                        <tr>
-                            <td><span class="rule-id">{{ result.rule }}</span></td>
-                            <td>
-                                <strong>{{ result.device }}</strong>
-                                <small>{{ result.interface }}</small>
-                            </td>
-                            <td>
-                                <span class="status-pill {{ 'success' if result.status == 'PASS' else 'danger' if result.status == 'FAIL' else 'neutral' }}">
-                                    {{ result.status }}
-                                </span>
-                            </td>
-                            <td class="detail-cell">{{ result.detail }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="4" class="empty-state">No validation report yet. Open Assurance and run validation to inspect the saved configurations.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </section>
+      <section class="work-panel latest-validation-panel">
+        <div class="panel-heading compact-heading">
+          <div>
+            <span class="section-kicker">CONFIGURATION ASSURANCE</span>
+            <h2>Latest validation</h2>
+          </div>
+          {% if data.latest_report %}
+            <span class="state {% if data.summary.counts.FAIL > 0 %}state-bad{% else %}state-good{% endif %}">
+              {% if data.summary.counts.FAIL > 0 %}Findings{% else %}Completed{% endif %}
+            </span>
+          {% else %}
+            <span class="state state-muted">Not run</span>
+          {% endif %}
+        </div>
+        {% if data.latest_report %}
+          <div class="validation-summary">
+            <div><strong>{{ data.summary.counts.PASS }}</strong><small>Pass</small></div>
+            <div><strong>{{ data.summary.counts.FAIL }}</strong><small>Fail</small></div>
+            <div><strong>{{ data.summary.counts.MANUAL_REVIEW }}</strong><small>Review</small></div>
+          </div>
+          <p class="muted-copy">Generated {{ data.latest_report.generated_at }}</p>
+          <p class="mono-copy">Git revision {{ data.latest_report.git_revision or "Unavailable" }}</p>
+        {% else %}
+          <p class="empty-note">No validation report exists yet. Run Assurance to compare saved configurations with Network Intent.</p>
+        {% endif %}
+        <div class="panel-action-row">
+          <a class="button button-primary button-full" href="/assurance">Open assurance</a>
+        </div>
+      </section>
+    </aside>
+  </section>
 
-        <section id="reports" class="section report-section">
-            <div class="section-heading">
-                <div>
-                    <span class="eyebrow">AUDIT TRACEABILITY</span>
-                    <h2>Latest report</h2>
-                </div>
-                <span class="section-count">GIT-BACKED EVIDENCE</span>
-            </div>
-
-            {% if data.latest_report %}
-            <div class="report-card">
-                <div class="report-icon">▤</div>
-                <div class="report-info">
-                    <strong>{{ data.latest_report.filename }}</strong>
-                    <span>Generated: {{ data.latest_report.generated_at }}</span>
-                    <span>Git revision: {{ data.latest_report.git_revision }}</span>
-                </div>
-                <div class="report-rules">
-                    {% for rule in data.latest_report.rules %}
-                    <span>{{ rule }}</span>
-                    {% endfor %}
-                </div>
-            </div>
-            {% else %}
-            <div class="empty-state">No validation report has been generated yet.</div>
-            {% endif %}
-        </section>
-
-        <footer class="footer">
-            <span>NCA-R · Network Configuration Assurance &amp; Recovery</span>
-            <span>Prototype v0.1.0 · Local environment</span>
-        </footer>
-    </main>
-</div>
+  <footer class="app-footer">
+    <span>NCA-R · Network Configuration Assurance &amp; Recovery</span>
+    <span>Operational data is read from local services and saved reports.</span>
+  </footer>
+</main>
 </body>
 </html>

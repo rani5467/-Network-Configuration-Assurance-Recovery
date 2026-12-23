@@ -55,7 +55,7 @@
     "os": "Debian GNU/Linux 12",
     "management_ip": "192.0.2.10",
     "interface": "ens33",
-    "role": "NCA-R_AND_OXIDIZED_SERVER"
+    "role": "NCA-R_SERVER"
   },
   "vlans": [
     {

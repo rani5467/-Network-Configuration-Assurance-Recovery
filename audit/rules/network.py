@@ -32,21 +32,43 @@ def load_device_evidence(device: str) -> dict | None:
     return evidence
 
 
-def load_device_role(device: str) -> str | None:
-    """Read the logical device role from the local Network Intent."""
+def load_device_roles() -> dict[str, str]:
+    """Load and normalize all device roles from Network Intent once per audit run."""
     intent_path = ROOT / "intent" / "network_intent.json"
     if not intent_path.is_file():
-        return None
+        return {}
     try:
         intent = json.loads(intent_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return None
+        return {}
 
-    for item in intent.get("devices", []):
-        if isinstance(item, dict) and item.get("id") == device:
-            role = item.get("role")
-            return role.strip().upper() if isinstance(role, str) and role.strip() else None
-    return None
+    devices = intent.get("devices", [])
+    if not isinstance(devices, list):
+        return {}
+
+    roles = {}
+    for item in devices:
+        if not isinstance(item, dict):
+            continue
+        device_id = item.get("id")
+        role = item.get("role")
+        if (
+            isinstance(device_id, str)
+            and device_id
+            and isinstance(role, str)
+            and role.strip()
+        ):
+            roles[device_id] = role.strip().upper()
+    return roles
+
+
+def load_device_role(
+    device: str,
+    device_roles: dict[str, str] | None = None,
+) -> str | None:
+    """Read one device role, optionally from an already-loaded Intent mapping."""
+    roles = device_roles if device_roles is not None else load_device_roles()
+    return roles.get(device)
 
 
 def audit_management_vlan(

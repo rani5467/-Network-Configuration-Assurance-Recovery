@@ -1,4 +1,4 @@
-from audit.security_audit import parse_vlan_list
+from network.ios_parser import parse_vlan_list
 
 
 def get_interface_section(parsed_config, interface_name):

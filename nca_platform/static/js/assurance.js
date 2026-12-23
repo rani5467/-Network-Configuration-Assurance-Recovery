@@ -145,7 +145,7 @@ async function runValidation() {
   const button = byId("run-validation");
   button.disabled = true;
   button.textContent = "Running validation...";
-  setStatus("Reading latest Oxidized configurations...");
+  setStatus("Reading latest Ansible-managed snapshots from private local Git...");
 
   try {
     const response = await fetch("/api/assurance/run", {

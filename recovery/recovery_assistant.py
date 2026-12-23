@@ -107,7 +107,7 @@ def build_recovery_plan(
 5. Prepare a recovery configuration for the administrator.
 6. Apply changes only through an authorised procedure.
 7. Verify network connectivity and device management.
-8. Trigger a new Oxidized backup after successful recovery.
+8. Trigger a new Ansible configuration backup after successful recovery.
 
 ## 5. Safety and Approval
 

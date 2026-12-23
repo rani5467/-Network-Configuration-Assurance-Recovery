@@ -164,8 +164,7 @@ def start_backup_run(devices: list[str] | None, vault_password: str) -> dict:
         runs.insert(0, record)
         _write_runs(runs)
     # Only the in-memory task receives the password. It is not part of record.
-    record["_resolved_hosts"] = resolved_hosts
-    return record
+    return record, resolved_hosts
 
 
 def _update_run(run_id: str, **changes) -> dict | None:

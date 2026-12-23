@@ -33,6 +33,7 @@ from audit.rules.access import (
     _aaa_login_method_lists,
     _evaluate_aaa_method_list,
     audit_aaa_configuration,
+    build_aaa_context,
     audit_line_authentication,
     audit_ssh_version,
     audit_vty,
@@ -44,6 +45,7 @@ from audit.rules.network import (
     audit_trunks,
     load_device_evidence,
     load_device_role,
+    load_device_roles,
 )
 from audit.rules.services import (
     audit_acl,
@@ -73,14 +75,6 @@ def load_audit_policy(path: Path | None = None) -> dict:
         raise ValueError("The audit policy section must be a YAML mapping.")
     return audit_policy
 
-VALID_STATUSES = {
-    "PASS",
-    "FAIL",
-    "MANUAL_REVIEW",
-    "NOT_APPLICABLE",
-}
-
-
 def overall_status(results: list[dict]) -> str:
     statuses = {item["status"] for item in results}
 
@@ -97,20 +91,30 @@ def overall_status(results: list[dict]) -> str:
     return "MANUAL_REVIEW"
 
 
-def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict | None = None) -> dict:
+def audit_device(
+    path: Path,
+    snmp_evidence_dir: Path | None = None,
+    policy: dict | None = None,
+    device_roles: dict[str, str] | None = None,
+) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     config = parse_ios_config(text)
+    aaa_context = build_aaa_context(config)
     evidence = load_device_evidence(path.stem)
     snmp_user_output = load_snmp_user_output(path.stem, snmp_evidence_dir)
-    device_role = load_device_role(path.stem)
+    device_role = (
+        device_roles.get(path.stem)
+        if device_roles is not None
+        else load_device_role(path.stem)
+    )
 
     results = [
         audit_ssh_version(config),
-        *audit_vty(config, policy),
-        audit_line_authentication(config, "con"),
-        audit_line_authentication(config, "aux"),
+        *audit_vty(config, policy, aaa_context),
+        audit_line_authentication(config, "con", aaa_context),
+        audit_line_authentication(config, "aux", aaa_context),
         audit_local_users(config, policy),
-        audit_aaa_configuration(config),
+        audit_aaa_configuration(config, aaa_context),
         audit_enable_secret(config),
         audit_management_vlan(
             config, path.stem, evidence, policy, device_role=device_role
@@ -240,10 +244,17 @@ def main() -> int:
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     all_reports = []
+    device_roles = load_device_roles()
+    snmp_evidence_dir = args.snmp_user_output_dir.resolve()
 
     for config_file in files:
         try:
-            report = audit_device(config_file, args.snmp_user_output_dir.resolve(), audit_policy)
+            report = audit_device(
+                config_file,
+                snmp_evidence_dir,
+                audit_policy,
+                device_roles=device_roles,
+            )
             all_reports.append(report)
 
             md_path = REPORT_DIR / f"{report['device']}-{timestamp}.md"
@@ -283,10 +294,6 @@ def main() -> int:
     print("No device configuration was modified.")
 
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 if __name__ == "__main__":

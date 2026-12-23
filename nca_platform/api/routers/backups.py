@@ -1,6 +1,7 @@
 """Backup operation endpoints."""
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, SecretStr
 
 from nca_platform.api.dependencies import require_local_same_origin, templates
@@ -68,3 +69,12 @@ def backup_run_start(
         password,
     )
     return job
+
+
+@router.get("/backups", response_class=HTMLResponse, tags=["Configuration Management"])
+async def backups_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="backups.html",
+        context={},
+    )

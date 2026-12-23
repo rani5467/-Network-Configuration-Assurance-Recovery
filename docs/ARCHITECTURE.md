@@ -139,9 +139,9 @@ La fraîcheur est une propriété séparée : un backup SUCCESS peut être STALE
 
 Security Audit reçoit automatiquement les configurations et les sorties show snmp user de l’exécution Ansible courante. Le moteur d’audit reste un moteur hors ligne et ne se connecte pas directement aux appareils.
 
-SNMPv3 s’appuie sur la sortie séparée show snmp user. Sans preuve présente ou interprétable, le contrôle retourne MANUAL_REVIEW.
+SNMPv3 s’appuie sur la sortie séparée show snmp user. Sans preuve présente ou interprétable, le contrôle retourne MANUAL_REVIEW. Si la sortie confirme que l’agent SNMP est désactivé, la politique décide entre NOT_APPLICABLE et FAIL.
 
-Network Compliance utilise validation/sources/local_git.py et conserve les règles NET-004, NET-005 et NET-006. Les fonctions des règles ne doivent pas dépendre d’Ansible.
+Network Compliance utilise validation/sources/local_git.py et conserve les règles NET-004, NET-005 et NET-006. Le parser IOS partagé est situé dans network/ios_parser.py et est utilisé indépendamment par Security Audit et Configuration Assurance. Les fonctions des règles ne doivent pas dépendre d’Ansible.
 
 Les paramètres changeants sont centralisés dans config/policy.yml : VLAN attendus, timeout VTY, types de secret acceptés, préfixes SHA/AES, timeouts et fraîcheur.
 

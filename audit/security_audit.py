@@ -17,6 +17,8 @@ import sys
 
 import yaml
 
+from network.ios_parser import parse_ios_config, parse_vlan_list
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -50,52 +52,6 @@ VALID_STATUSES = {
     "NOT_APPLICABLE",
 }
 
-
-def parse_ios_config(text: str) -> dict:
-    """Separate global configuration and interface/VTY sections."""
-
-    global_lines = []
-    sections = {}
-    current_section = None
-
-    for raw_line in text.splitlines():
-        if not raw_line.strip():
-            continue
-
-        stripped = raw_line.strip()
-
-        if stripped.startswith("!"):
-            current_section = None
-            continue
-
-        if raw_line[0].isspace():
-            if current_section:
-                sections[current_section].append(stripped)
-            continue
-
-        current_section = None
-
-        if re.match(
-            r"^(interface\s+\S+|line\s+(?:vty\s+\d+(?:\s+\d+)?|con\s+\d+|aux\s+\d+))$",
-            stripped,
-            re.IGNORECASE,
-        ):
-            current_section = stripped
-            sections[current_section] = []
-        else:
-            global_lines.append(stripped)
-
-    all_lines = [
-        line.strip()
-        for line in text.splitlines()
-        if line.strip() and not line.strip().startswith("!")
-    ]
-
-    return {
-        "global": global_lines,
-        "sections": sections,
-        "all": all_lines,
-    }
 
 
 def result(rule: str, status: str, detail: str) -> dict:
@@ -680,36 +636,6 @@ def audit_management_vlan(
         "MANUAL_REVIEW",
         f"SVI Vlan{vlan_id} exists, but VLAN database status is not confirmed.",
     )
-
-def parse_vlan_list(value: str) -> set[int] | None:
-    """Parse a simple Cisco VLAN list, e.g. 10,20,99 or 10-12,99."""
-
-    vlans = set()
-
-    if not value or value.lower() in {"all", "none", "except"}:
-        return None
-
-    try:
-        for item in value.split(","):
-            item = item.strip()
-
-            if "-" in item:
-                first, last = item.split("-", 1)
-                start = int(first)
-                end = int(last)
-
-                if start > end:
-                    return None
-
-                vlans.update(range(start, end + 1))
-            else:
-                vlans.add(int(item))
-
-        return vlans
-
-    except ValueError:
-        return None
-
 
 def audit_trunks(config: dict, policy: dict | None = None) -> dict:
     expected_vlans = set((policy or {}).get("trunk_allowed_vlans", EXPECTED_TRUNK_VLANS))

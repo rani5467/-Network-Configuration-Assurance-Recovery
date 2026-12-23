@@ -1,7 +1,7 @@
 # Architecture technique de NCA-R — Ansible, Python et Git local
 
 **Périmètre :** laboratoire de deux ou trois équipements Cisco IOS/IOSv.
-**Statut :** intégration logicielle en cours ; validation SSH réelle encore requise.
+**Statut :** version publiée dans `main` ; validation SSH réelle du laboratoire encore requise.
 
 ## 1. Objectif
 

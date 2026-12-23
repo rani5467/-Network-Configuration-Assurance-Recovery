@@ -46,8 +46,13 @@ Le répertoire data/ est généré localement et ignoré par GitHub. Il contient
 
 | Fichier / répertoire | Rôle |
 |---|---|
-| audit/security_audit.py | Audit IOS ciblé ; lit les fichiers et preuves que le Backup Manager lui transmet |
-| audit/tests/test_security_audit.py | Tests SNMPv3, comptes locaux et AAA |
+| audit/security_audit.py | Point d’entrée CLI et orchestration de l’audit ; conserve les imports historiques utilisés par la plateforme et les tests |
+| audit/common.py | Constantes, chemins et format commun des résultats |
+| audit/rules/access.py | Contrôles SSH, VTY, Console, AUX et AAA |
+| audit/rules/identity.py | Contrôles des comptes locaux et Enable Secret |
+| audit/rules/network.py | Contrôles Management VLAN, Management SVI et Trunks |
+| audit/rules/services.py | Contrôles SNMP, HTTP Management, Logging et ACL |
+| audit/tests/test_security_audit.py | Tests SNMPv3, comptes locaux, AAA, Management VLAN et statuts globaux |
 | audit/tests/fixtures/ | Configurations IOS et sorties CLI synthétiques |
 | audit/input/ | Entrées locales manuelles facultatives |
 | audit/evidence/ | Preuves locales facultatives, non publiées |

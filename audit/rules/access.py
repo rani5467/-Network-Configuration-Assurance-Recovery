@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from audit.common import MAX_VTY_IDLE_SECONDS, result
+
+
+@dataclass(frozen=True)
+class AAAContext:
+    """Precomputed AAA state shared by all access-related audit rules."""
+
+    enabled: bool
+    method_lists: dict[str, list[str]]
 
 
 def audit_ssh_version(config: dict) -> dict:
@@ -34,7 +43,11 @@ def audit_ssh_version(config: dict) -> dict:
     )
 
 
-def audit_vty(config: dict, policy: dict | None = None) -> list[dict]:
+def audit_vty(
+    config: dict,
+    policy: dict | None = None,
+    aaa_context: AAAContext | None = None,
+) -> list[dict]:
     sections = config["sections"]
     max_idle_seconds = int((policy or {}).get("vty_max_idle_seconds", MAX_VTY_IDLE_SECONDS))
 
@@ -53,6 +66,7 @@ def audit_vty(config: dict, policy: dict | None = None) -> list[dict]:
             )
         ]
 
+    context = aaa_context or build_aaa_context(config)
     transport_issues = []
     authentication_findings: list[tuple[str, str, str]] = []
     timeout_issues = []
@@ -79,7 +93,9 @@ def audit_vty(config: dict, policy: dict | None = None) -> list[dict]:
                     f"{name}: SSH is not permitted"
                 )
 
-        auth_status, auth_detail = evaluate_line_authentication(config, name, commands)
+        auth_status, auth_detail = evaluate_line_authentication(
+            config, name, commands, aaa_context=context
+        )
         authentication_findings.append((name, auth_status, auth_detail))
 
         timeout = next(
@@ -169,11 +185,24 @@ def _aaa_is_enabled(config: dict) -> bool:
     return any(line.casefold() == "aaa new-model" for line in config["global"])
 
 
-def _evaluate_aaa_method_list(config: dict, list_name: str) -> tuple[str, str]:
-    if not _aaa_is_enabled(config):
+def build_aaa_context(config: dict) -> AAAContext:
+    """Parse global AAA settings once for the complete device audit."""
+    return AAAContext(
+        enabled=_aaa_is_enabled(config),
+        method_lists=_aaa_login_method_lists(config),
+    )
+
+
+def _evaluate_aaa_method_list(
+    config: dict,
+    list_name: str,
+    aaa_context: AAAContext | None = None,
+) -> tuple[str, str]:
+    context = aaa_context or build_aaa_context(config)
+    if not context.enabled:
         return "FAIL", "AAA method list is referenced, but 'aaa new-model' is not enabled"
 
-    methods = _aaa_login_method_lists(config).get(list_name.casefold())
+    methods = context.method_lists.get(list_name.casefold())
     if not methods:
         return "FAIL", f"AAA login method list '{list_name}' is not defined"
 
@@ -190,6 +219,7 @@ def evaluate_line_authentication(
     config: dict,
     section_name: str,
     commands: list[str],
+    aaa_context: AAAContext | None = None,
 ) -> tuple[str, str]:
     """Validate the authentication command applied to one IOS line section."""
     lower = [command.casefold().strip() for command in commands]
@@ -203,7 +233,7 @@ def evaluate_line_authentication(
         parts = command.split()
         if len(parts) != 3:
             return "MANUAL_REVIEW", "'login authentication' does not name a method list"
-        return _evaluate_aaa_method_list(config, parts[2])
+        return _evaluate_aaa_method_list(config, parts[2], aaa_context)
 
     if "login local" in lower:
         return "PASS", "local username authentication is enabled"
@@ -216,10 +246,14 @@ def evaluate_line_authentication(
     return "FAIL", "authentication is not configured; use 'login local' or 'login authentication <list>'"
 
 
-def audit_aaa_configuration(config: dict) -> dict:
+def audit_aaa_configuration(
+    config: dict,
+    aaa_context: AAAContext | None = None,
+) -> dict:
     """Validate the global AAA prerequisites and login method-list definitions."""
-    enabled = _aaa_is_enabled(config)
-    method_lists = _aaa_login_method_lists(config)
+    context = aaa_context or build_aaa_context(config)
+    enabled = context.enabled
+    method_lists = context.method_lists
 
     if not enabled and not method_lists:
         return result(
@@ -268,7 +302,11 @@ def audit_aaa_configuration(config: dict) -> dict:
     )
 
 
-def audit_line_authentication(config: dict, line_type: str) -> dict:
+def audit_line_authentication(
+    config: dict,
+    line_type: str,
+    aaa_context: AAAContext | None = None,
+) -> dict:
     """Check console or auxiliary line authentication, including AAA lists."""
     matches = [
         (name, commands)
@@ -284,8 +322,14 @@ def audit_line_authentication(config: dict, line_type: str) -> dict:
             f"No {line_type} line configuration was found.",
         )
 
+    context = aaa_context or build_aaa_context(config)
     findings = [
-        (name, *evaluate_line_authentication(config, name, commands))
+        (
+            name,
+            *evaluate_line_authentication(
+                config, name, commands, aaa_context=context
+            ),
+        )
         for name, commands in matches
     ]
     failures = [item for item in findings if item[1] == "FAIL"]

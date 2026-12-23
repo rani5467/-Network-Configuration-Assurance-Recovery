@@ -1,0 +1,309 @@
+/* NCA-R light interface
+   A restrained, table-first visual system for network operations.
+   Inspired by the clarity of established network inventory platforms. */
+:root {
+  color-scheme: light;
+  --nca-bg: #f5f6f8;
+  --nca-surface: #ffffff;
+  --nca-surface-soft: #f8fafc;
+  --nca-border: #e3e6eb;
+  --nca-border-strong: #d3d8e0;
+  --nca-ink: #171a20;
+  --nca-muted: #68717e;
+  --nca-subtle: #929aa5;
+  --nca-accent: #2563eb;
+  --nca-accent-soft: #eff6ff;
+  --nca-green: #167a43;
+  --nca-green-bg: #eaf7ef;
+  --nca-amber: #9a6400;
+  --nca-amber-bg: #fff7e6;
+  --nca-red: #b42318;
+  --nca-red-bg: #fff0ee;
+}
+
+* { box-sizing: border-box; }
+html, body { min-height: 100%; background: var(--nca-bg) !important; }
+body {
+  color: var(--nca-ink) !important;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif !important;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Consistent application frame */
+.nca-sidebar {
+  width: 232px !important;
+  padding: 25px 15px !important;
+  gap: 22px !important;
+  background: #fff !important;
+  color: var(--nca-ink) !important;
+  border-right: 1px solid var(--nca-border) !important;
+  box-shadow: none !important;
+}
+.nca-brand { padding: 0 8px !important; gap: 11px !important; }
+.nca-brand-icon {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: #171a20 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.nca-brand strong { color: var(--nca-ink) !important; font-size: 17px !important; letter-spacing: -.02em; }
+.nca-brand span, .nca-sidebar-bottom span:last-child { color: var(--nca-muted) !important; }
+.nca-nav-label {
+  color: var(--nca-subtle) !important;
+  font-size: 9px !important;
+  letter-spacing: .12em !important;
+  padding: 0 9px !important;
+}
+.nca-nav { gap: 3px !important; }
+.nca-nav-link {
+  min-height: 37px !important;
+  padding: 8px 10px !important;
+  border-radius: 6px !important;
+  color: #4b5563 !important;
+  font-size: 12px !important;
+}
+.nca-nav-link:hover { background: #f7f8fa !important; color: var(--nca-ink) !important; }
+.nca-nav-link.active {
+  color: #111827 !important;
+  background: #f1f3f6 !important;
+  box-shadow: inset 3px 0 var(--nca-accent) !important;
+  font-weight: 650;
+}
+.nca-nav-link.planned { opacity: .42 !important; }
+.nca-sidebar-bottom {
+  border-top: 1px solid var(--nca-border) !important;
+  color: var(--nca-ink) !important;
+}
+.nca-server-indicator { background: #16a34a !important; }
+
+.main-content, .devices-app, .topology-app, .assurance-app, .backups-app {
+  max-width: none !important;
+  margin-left: 232px !important;
+  padding: 30px 36px !important;
+  background: transparent !important;
+  color: var(--nca-ink) !important;
+  font-family: inherit !important;
+}
+.topbar, .assurance-header, .backups-header { margin-bottom: 22px !important; }
+.breadcrumb, .assurance-breadcrumb, .backups-breadcrumb {
+  color: var(--nca-muted) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .08em !important;
+}
+h1, h2, h3, .topbar h1, .assurance-header h1, .backups-header h1 {
+  color: var(--nca-ink) !important;
+  letter-spacing: -.025em;
+}
+h1, .topbar h1, .assurance-header h1, .backups-header h1 { font-size: 25px !important; font-weight: 700 !important; }
+h2 { font-size: 16px !important; font-weight: 650 !important; }
+h3 { font-size: 13px !important; font-weight: 650 !important; }
+p, .page-subtitle, .topbar p, .assurance-header p, .backups-header p,
+.panel-heading p, .backup-panel-heading p, .assurance-panel-heading p {
+  color: var(--nca-muted) !important;
+}
+.eyebrow, .metric-caption, .section-count {
+  color: var(--nca-muted) !important;
+  letter-spacing: .09em !important;
+}
+a { color: var(--nca-accent); }
+
+/* White surfaces, quiet borders, no glass or gradient effects */
+.hero, .metric-card, .device-card, .report-card, .inventory-panel,
+.details-panel, .canvas-panel, .assurance-source, .assurance-panel,
+.backup-panel, .summary-grid > article, .audit-summary, .history-summary-item,
+.compare-metric, .history-version, .port-card, .link-card, .result-card {
+  background: var(--nca-surface) !important;
+  color: var(--nca-ink) !important;
+  border: 1px solid var(--nca-border) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+.hero {
+  background: #fff !important;
+  padding: 27px 29px !important;
+}
+.hero h2 { color: var(--nca-ink) !important; font-size: 25px !important; line-height: 1.25 !important; }
+.hero-copy p { color: var(--nca-muted) !important; max-width: 560px; }
+.source-label { color: var(--nca-muted) !important; }
+.source-dot { background: var(--nca-green) !important; }
+.score-ring { border-color: var(--nca-border-strong) !important; color: var(--nca-ink) !important; }
+.score-ring strong { color: var(--nca-ink) !important; }
+.score-ring span { color: var(--nca-muted) !important; }
+.hero-score p { color: var(--nca-ink) !important; }
+.hero-score small { color: var(--nca-muted) !important; }
+.metric-card { padding: 18px !important; }
+.metric-value, .metric-card strong, .summary-grid strong { color: var(--nca-ink) !important; }
+.metric-description { color: var(--nca-muted) !important; }
+.metric-icon { background: #f1f3f6 !important; color: #374151 !important; border-radius: 7px !important; }
+.device-card { padding: 17px !important; }
+.device-symbol { background: #f1f3f6 !important; color: #374151 !important; border-radius: 7px !important; }
+.device-name strong, .device-details strong { color: var(--nca-ink) !important; }
+.device-name span, .device-details span, .device-meta, .muted { color: var(--nca-muted) !important; }
+.device-details, .device-footer { border-color: var(--nca-border) !important; }
+.backup-health { color: var(--nca-muted) !important; }
+.backup-health b { color: var(--nca-ink) !important; font-weight: 650; }
+.report-icon { background: #f1f3f6 !important; color: #374151 !important; }
+
+/* Tables resemble operational inventory pages: compact, readable, searchable */
+table { width: 100%; border-collapse: collapse !important; color: var(--nca-ink) !important; }
+thead th, th {
+  background: #f7f8fa !important;
+  color: #626b78 !important;
+  border-bottom: 1px solid var(--nca-border) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .045em !important;
+  padding: 11px 12px !important;
+}
+td {
+  background: transparent !important;
+  color: #242932 !important;
+  border-bottom: 1px solid #edf0f3 !important;
+  padding: 12px !important;
+  font-size: 12px !important;
+}
+tbody tr:hover, .device-row:hover, .backup-device-row:hover {
+  background: #f8fafc !important;
+}
+.device-row.selected, .backup-device-row.selected {
+  background: #eff6ff !important;
+}
+.device-cell, .rule-cell, .report-name { color: var(--nca-ink) !important; }
+.detail-cell, .value-cell, .latest-change-cell { color: #4b5563 !important; }
+.table-wrap, .backup-table-wrap, .assurance-table-wrap, .assurance-history-wrap {
+  border: 1px solid var(--nca-border) !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  overflow-x: auto;
+}
+.backup-panel th, .assurance-panel th { background: #f7f8fa !important; }
+.backup-panel td, .assurance-panel td { border-bottom-color: #edf0f3 !important; }
+.backup-device-row:hover, .backup-device-row.selected { background: #eff6ff !important; }
+
+/* Inputs and actions */
+button, .history-open, .device-open-link {
+  border: 1px solid #1f2937 !important;
+  border-radius: 6px !important;
+  padding: 9px 13px !important;
+  background: #171a20 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  font: inherit !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+button:hover, .history-open:hover, .device-open-link:hover {
+  background: #343a46 !important;
+}
+button:disabled { opacity: .45 !important; cursor: not-allowed !important; }
+input, select, textarea, .compare-controls select {
+  background: #fff !important;
+  color: var(--nca-ink) !important;
+  border: 1px solid var(--nca-border-strong) !important;
+  border-radius: 6px !important;
+  padding: 9px 10px !important;
+  box-shadow: none !important;
+}
+input::placeholder { color: #9aa2ad !important; }
+
+/* Small, consistent status labels */
+.status, .status-pill, .assurance-tag, .assurance-status-badge, .backup-status {
+  display: inline-flex !important;
+  align-items: center;
+  border: 1px solid transparent !important;
+  border-radius: 5px !important;
+  padding: 4px 7px !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .01em;
+  background: #f1f3f6 !important;
+  color: #4b5563 !important;
+}
+.status.success, .status-pill.success, .assurance-tag.success,
+.assurance-status-badge.pass, .backup-status.available {
+  background: var(--nca-green-bg) !important;
+  color: var(--nca-green) !important;
+}
+.status.warning, .status-pill.warning, .assurance-tag.warning,
+.assurance-status-badge.manual_review, .backup-status.unknown {
+  background: var(--nca-amber-bg) !important;
+  color: var(--nca-amber) !important;
+}
+.status.danger, .status-pill.danger, .assurance-tag.danger,
+.assurance-status-badge.fail, .backup-status.missing {
+  background: var(--nca-red-bg) !important;
+  color: var(--nca-red) !important;
+}
+.backup-status.missing { background: var(--nca-amber-bg) !important; color: var(--nca-amber) !important; }
+.status.neutral, .status-pill.neutral, .assurance-tag.neutral,
+.assurance-status-badge.unknown {
+  background: #f1f3f6 !important;
+  color: #596273 !important;
+}
+.assurance-source { padding: 13px 16px !important; color: var(--nca-muted) !important; }
+.assurance-evidence { background: #f8fafc !important; color: #4b5563 !important; border-color: var(--nca-border) !important; }
+.assurance-disclaimer, .security-note, .assurance-footer, .backups-footer, footer {
+  color: var(--nca-muted) !important;
+}
+.assurance-app button, .backups-app button { color: #fff !important; }
+
+/* Device details, history and configuration diff */
+.detail-section { border-top-color: var(--nca-border) !important; }
+.detail-section h3 { color: var(--nca-muted) !important; }
+.detail-row { border-bottom-color: #edf0f3 !important; }
+.detail-row span { color: var(--nca-muted) !important; }
+.detail-row strong { color: var(--nca-ink) !important; }
+.port-card, .link-card, .result-card { padding: 12px !important; }
+.port-card p, .link-card p, .result-card p { color: var(--nca-muted) !important; }
+.history-version { background: #fff !important; }
+.history-version-heading strong { color: var(--nca-accent) !important; }
+.history-version-heading span, .history-version small { color: var(--nca-muted) !important; }
+.history-summary-item span, .compare-metric span { color: var(--nca-muted) !important; }
+.history-summary-item strong, .compare-metric strong { color: var(--nca-ink) !important; }
+.configuration-diff {
+  background: #f8fafc !important;
+  color: #222831 !important;
+  border-color: var(--nca-border) !important;
+}
+.assurance-empty, .backup-empty, .empty-state, .message { color: var(--nca-muted) !important; }
+
+/* Topology canvas remains the visual focus without dark framing */
+.canvas-scroll { background: #fff !important; border: 1px solid var(--nca-border) !important; border-radius: 8px; }
+#topology-canvas { background: #fff !important; }
+.legend { color: var(--nca-muted) !important; }
+footer { border-top-color: var(--nca-border) !important; }
+
+/* Responsive layout */
+@media (max-width: 900px) {
+  .nca-sidebar {
+    position: relative !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 14px 16px !important;
+    gap: 12px !important;
+  }
+  .nca-nav { display: flex !important; flex-wrap: wrap; }
+  .nca-nav-link { flex: 1 1 140px; }
+  .nca-sidebar-bottom { display: none !important; }
+  .main-content, .devices-app, .topology-app, .assurance-app, .backups-app {
+    margin-left: 0 !important;
+    padding: 22px 16px !important;
+  }
+}
+@media (max-width: 600px) {
+  .topbar, .assurance-header, .backups-header,
+  .section-heading, .panel-heading, .backup-panel-heading,
+  .assurance-panel-heading, .backups-footer, .assurance-footer {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+  }
+  .hero { align-items: flex-start !important; flex-direction: column !important; }
+  .metrics-grid, .backup-metrics, .summary-grid, .history-summary, .compare-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

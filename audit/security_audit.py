@@ -14,16 +14,18 @@ import argparse
 import json
 import re
 import sys
-
-import yaml
-
-from network.ios_parser import parse_ios_config, parse_vlan_list
-
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from network.ios_parser import parse_ios_config, parse_vlan_list
+
 INPUT_DIR = ROOT / "audit" / "input"
 REPORT_DIR = ROOT / "audit" / "reports"
 POLICY_FILE = ROOT / "config" / "policy.yml"

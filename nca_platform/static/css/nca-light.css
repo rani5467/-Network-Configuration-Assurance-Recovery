@@ -848,3 +848,41 @@ input::placeholder { color: #98a1ad !important; }
 .node-meta { fill: #657181 !important; }
 .node-runtime { fill: #18794e !important; }
 .node-runtime.stopped { fill: #946200 !important; }
+
+/* Security audit page components */
+.security-audit-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.security-audit-device-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+  gap: 8px;
+}
+.security-device-card {
+  display: block !important;
+  width: 100%;
+  min-height: 105px;
+  padding: 11px !important;
+  border: 1px solid var(--nca-line) !important;
+  border-radius: 6px !important;
+  background: #fff !important;
+  color: var(--nca-text) !important;
+  text-align: left;
+}
+.security-device-card:hover { background: #f8fafc !important; }
+.security-device-card.selected {
+  border-color: #8aaddc !important;
+  background: #eff5ff !important;
+  box-shadow: inset 0 0 0 1px #8aaddc !important;
+}
+.security-device-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.security-device-card-top strong { color: var(--nca-text); font-size: 11px; }
+.security-device-card-counts { display: flex; gap: 16px; margin-top: 11px; }
+.security-device-card-counts span { display: grid; gap: 1px; }
+.security-device-card-counts strong { color: var(--nca-text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.security-device-card-counts small, .security-device-card-date { color: var(--nca-muted); font-size: 8px; }
+.security-device-card-date { display: block; margin-top: 7px; }
+.security-findings-panel { margin-top: 14px !important; }
+.security-check-detail { min-width: 250px; max-width: 780px; color: #566273 !important; line-height: 1.5; overflow-wrap: anywhere; }
+.security-audit-disclaimer { margin: 12px 0; color: var(--nca-muted); font-size: 9px; line-height: 1.65; }
+@media (max-width: 700px) {
+  .security-audit-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}

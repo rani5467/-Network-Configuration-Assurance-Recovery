@@ -95,14 +95,30 @@ def _resolve_inventory_hosts(device_ids: list[str]) -> list[str]:
     except (OSError, json.JSONDecodeError) as error:
         raise RuntimeError("The private NCA-R device mapping is invalid.") from error
 
+    if not isinstance(mapping, dict) or not isinstance(mapping.get("devices"), list):
+        raise RuntimeError("The private NCA-R device mapping has an invalid structure.")
+
     name_by_id = {}
-    for item in mapping.get("devices", []):
+    for item in mapping["devices"]:
+        if not isinstance(item, dict):
+            raise RuntimeError("The private NCA-R device mapping has an invalid entry.")
         if item.get("kind") != "managed_network_device":
             continue
+
         device_id = item.get("intent_id")
         inventory_name = item.get("ansible_inventory_hostname") or device_id
-        if isinstance(device_id, str) and isinstance(inventory_name, str):
-            name_by_id[device_id] = inventory_name
+        if (
+            not isinstance(device_id, str)
+            or not DEVICE_PATTERN.fullmatch(device_id)
+            or not isinstance(inventory_name, str)
+            or not DEVICE_PATTERN.fullmatch(inventory_name)
+        ):
+            raise RuntimeError(
+                "The private NCA-R device mapping contains an invalid device identifier."
+            )
+        if device_id in name_by_id:
+            raise RuntimeError("The private NCA-R device mapping contains duplicate device IDs.")
+        name_by_id[device_id] = inventory_name
 
     unknown = sorted(set(device_ids) - set(name_by_id))
     if unknown:

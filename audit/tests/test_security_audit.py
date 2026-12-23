@@ -1,6 +1,12 @@
 """Focused regression tests for SNMPv3, local users, and AAA checks."""
 from pathlib import Path
+import json
+import tempfile
 import unittest
+from unittest.mock import patch
+
+from audit.rules import access
+from audit.rules.network import load_device_roles
 
 from audit.security_audit import (
     audit_aaa_configuration,
@@ -23,6 +29,32 @@ def load_config(name: str) -> dict:
 
 def load_text(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+class DeviceRoleLoadingTests(unittest.TestCase):
+    def test_device_roles_are_loaded_and_normalized_from_one_intent_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            intent_dir = root / "intent"
+            intent_dir.mkdir()
+            (intent_dir / "network_intent.json").write_text(
+                json.dumps({
+                    "devices": [
+                        {"id": "R1", "role": "router"},
+                        {"id": "SW1", "role": " DISTRIBUTION_SWITCH "},
+                        {"id": "BAD", "role": ""},
+                        None,
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            with patch("audit.rules.network.ROOT", root):
+                roles = load_device_roles()
+
+        self.assertEqual(
+            roles,
+            {"R1": "ROUTER", "SW1": "DISTRIBUTION_SWITCH"},
+        )
 
 
 class IOSParserTests(unittest.TestCase):
@@ -158,6 +190,31 @@ class AaaAuditTests(unittest.TestCase):
         )
         vty_results = {item["rule"]: item for item in audit_vty(config)}
         self.assertEqual(vty_results["VTY_AUTHENTICATION"]["status"], "FAIL")
+
+
+    def test_aaa_context_is_parsed_once_when_shared_between_rules(self):
+        config = load_config("aaa-good.cfg")
+        with patch.object(
+            access,
+            "_aaa_login_method_lists",
+            wraps=access._aaa_login_method_lists,
+        ) as parse_method_lists:
+            context = access.build_aaa_context(config)
+            access.audit_vty(config, aaa_context=context)
+            access.audit_aaa_configuration(config, aaa_context=context)
+
+        self.assertEqual(parse_method_lists.call_count, 1)
+
+
+    def test_aaa_rules_keep_backward_compatible_default_behavior(self):
+        config = load_config("aaa-good.cfg")
+        self.assertEqual(audit_aaa_configuration(config)["status"], "PASS")
+        self.assertEqual(
+            {item["rule"]: item for item in audit_vty(config)}[
+                "VTY_AUTHENTICATION"
+            ]["status"],
+            "PASS",
+        )
 
 
 if __name__ == "__main__":

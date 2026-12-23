@@ -1,0 +1,55 @@
+"""Route-registration regression tests for the FastAPI application."""
+
+import unittest
+
+from nca_platform.main import app
+
+
+class ApiRouteRegistrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.registered = {
+            (method, route.path)
+            for route in app.routes
+            for method in getattr(route, "methods", set())
+        }
+
+    def test_existing_page_routes_are_preserved(self):
+        expected = {
+            ("GET", "/"),
+            ("GET", "/devices"),
+            ("GET", "/topology"),
+            ("GET", "/backups"),
+            ("GET", "/security-audit"),
+            ("GET", "/assurance"),
+        }
+        self.assertTrue(expected.issubset(self.registered))
+
+    def test_existing_api_routes_are_preserved(self):
+        expected = {
+            ("GET", "/api/health"),
+            ("GET", "/api/dashboard"),
+            ("GET", "/api/gns3/projects"),
+            ("GET", "/api/topology"),
+            ("GET", "/api/topology/reconciliation"),
+            ("GET", "/api/topology/view"),
+            ("GET", "/api/devices"),
+            ("GET", "/api/devices/{device_id}"),
+            ("GET", "/api/configuration"),
+            ("GET", "/api/devices/{device_id}/configuration/history"),
+            ("GET", "/api/devices/{device_id}/configuration/diff"),
+            ("GET", "/api/backups/runs"),
+            ("GET", "/api/backups/runs/{run_id}"),
+            ("POST", "/api/backups/run"),
+            ("GET", "/api/security-audit"),
+            ("GET", "/api/security-audit/history"),
+            ("GET", "/api/assurance"),
+            ("GET", "/api/assurance/history"),
+            ("GET", "/api/assurance/reports/{report_id}"),
+            ("POST", "/api/assurance/run"),
+        }
+        self.assertTrue(expected.issubset(self.registered))
+
+
+if __name__ == "__main__":
+    unittest.main()

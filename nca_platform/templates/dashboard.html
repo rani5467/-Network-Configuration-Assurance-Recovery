@@ -6,6 +6,7 @@
     <title>NCA-R | Network Assurance</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}">
     <link rel="stylesheet" href="/static/css/shell.css">
+    <link rel="stylesheet" href="/static/css/nca-light.css">
 </head>
 <body>
 {% set active_page = "overview" %}
@@ -17,8 +18,8 @@
         <header class="topbar">
             <div>
                 <div class="breadcrumb">NCA-R / WORKSPACE / OVERVIEW</div>
-                <h1>Network Assurance</h1>
-                <p class="page-subtitle">Monitor configuration integrity and network compliance.</p>
+                <h1>Network Overview</h1>
+                <p class="page-subtitle">Monitor device inventory, saved configurations and validation status.</p>
             </div>
             <div class="topbar-right">
                 <span class="environment-tag"><i></i> LAB ENVIRONMENT</span>
@@ -36,7 +37,7 @@
                 </p>
                 <div class="source-label">
                     <span class="source-dot"></span>
-                    DATA SOURCE: OXIDIZED GIT
+                    DATA SOURCE: ANSIBLE + PRIVATE LOCAL GIT
                 </div>
             </div>
 
@@ -51,8 +52,13 @@
                     </strong>
                     <span>PASS RATE</span>
                 </div>
-                <p>{{ data.summary.counts.PASS }} passing checks</p>
-                <small>Current report scope only</small>
+                {% if data.latest_report %}
+                    <p>{{ data.summary.counts.PASS }} passing checks</p>
+                    <small>{{ data.summary.total_checks }} checks in the latest report</small>
+                {% else %}
+                    <p>No validation report yet</p>
+                    <small>Run Assurance to generate the first report</small>
+                {% endif %}
             </div>
         </section>
 
@@ -60,37 +66,37 @@
             <article class="metric-card">
                 <div class="metric-top">
                     <span class="metric-icon blue">▦</span>
-                    <span class="metric-caption">INVENTORY</span>
+                    <span class="metric-caption">MANAGED DEVICES</span>
                 </div>
                 <strong class="metric-value">{{ data.summary.total_devices }}</strong>
-                <span class="metric-description">Registered devices</span>
-            </article>
-
-            <article class="metric-card">
-                <div class="metric-top">
-                    <span class="metric-icon violet">◈</span>
-                    <span class="metric-caption">AUDIT SCOPE</span>
-                </div>
-                <strong class="metric-value">{{ data.summary.audited_devices }}<small> / {{ data.summary.total_devices }}</small></strong>
-                <span class="metric-description">Devices covered by latest report</span>
+                <span class="metric-description">Devices in Network Intent</span>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
                     <span class="metric-icon green">✓</span>
-                    <span class="metric-caption">VALIDATION</span>
+                    <span class="metric-caption">BACKUPS AVAILABLE</span>
                 </div>
-                <strong class="metric-value">{{ data.summary.total_checks }}</strong>
-                <span class="metric-description">Completed checks</span>
+                <strong class="metric-value">{% if data.backup_inventory_available %}{{ data.summary.backups_available }}<small> / {{ data.summary.total_devices }}</small>{% else %}—{% endif %}</strong>
+                <span class="metric-description">Saved in private local Git</span>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-icon violet">◷</span>
+                    <span class="metric-caption">STALE BACKUPS</span>
+                </div>
+                <strong class="metric-value">{% if data.backup_inventory_available %}{{ data.summary.backups_stale }}{% else %}—{% endif %}</strong>
+                <span class="metric-description">Older than the freshness policy</span>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
                     <span class="metric-icon red">!</span>
-                    <span class="metric-caption">FINDINGS</span>
+                    <span class="metric-caption">FAILED FINDINGS</span>
                 </div>
-                <strong class="metric-value">{{ data.summary.counts.FAIL }}</strong>
-                <span class="metric-description">Failed checks in latest report</span>
+                <strong class="metric-value">{% if data.latest_report %}{{ data.summary.counts.FAIL }}{% else %}—{% endif %}</strong>
+                <span class="metric-description">{% if data.latest_report %}From the latest validation report{% else %}No validation report yet{% endif %}</span>
             </article>
         </section>
 
@@ -128,6 +134,11 @@
                     </div>
 
                     <div class="device-footer">
+                        <span class="backup-health">
+                            <b>{{ device.backup_status }}</b>
+                            · {{ device.backup_freshness }}
+                            · {{ device.backup_versions }} versions
+                        </span>
                         {% if device.audit_scope %}
                             <span><b class="green-text">{{ device.audit_pass }}</b> passed</span>
                             <span><b class="red-text">{{ device.audit_fail }}</b> failed</span>
@@ -190,7 +201,7 @@
                             <td class="detail-cell">{{ result.detail }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="4" class="empty-state">No validation results available.</td></tr>
+                        <tr><td colspan="4" class="empty-state">No validation report yet. Open Assurance and run validation to inspect the saved configurations.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

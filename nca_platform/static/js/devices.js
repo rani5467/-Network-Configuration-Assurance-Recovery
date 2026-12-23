@@ -17,7 +17,7 @@ function statusClass(value) {
     if (["AVAILABLE", "STARTED", "PASS_WITHIN_SCOPE"].includes(value)) {
         return "success";
     }
-    if (["STOPPED", "NOT_AUDITED", "UNKNOWN", "REVIEW_REQUIRED",
+    if (["STOPPED", "STALE", "NOT_AUDITED", "UNKNOWN", "REVIEW_REQUIRED",
          "NOT_APPLICABLE"].includes(value)) {
         return "warning";
     }
@@ -86,7 +86,11 @@ function renderRows(filter = "") {
         tr.append(gns3Cell);
 
         const backupCell = el("td");
-        backupCell.append(badge(device.backup_status));
+        const backupDisplay = device.backup_status === "SUCCESS" &&
+            device.backup_freshness === "STALE"
+            ? "STALE"
+            : device.backup_status;
+        backupCell.append(badge(backupDisplay));
         tr.append(backupCell);
 
         const assuranceCell = el("td");
@@ -110,7 +114,7 @@ async function renderConfigurationHistory(device, parent) {
             block.append(el(
                 "p",
                 "empty-state",
-                "This device is not managed by Oxidized. Configuration history is not applicable."
+                "This device is not managed by the NCA-R Ansible backup inventory. Configuration history is not applicable."
             ));
             return;
         }
@@ -208,7 +212,8 @@ async function loadDeviceDetails(deviceId) {
         const state = section(details, "SOURCE STATUS");
         addRow(state, "GNS3 runtime", device.gns3.status);
         addRow(state, "Discovered", device.gns3.discovered ? "Yes" : "No");
-        addRow(state, "Oxidized backup", device.configuration.backup.status);
+        addRow(state, "Ansible / Local Git backup", device.configuration.backup.status);
+        addRow(state, "Backup freshness", device.configuration.backup.freshness?.status || "UNKNOWN");
         addRow(state, "Assurance", device.assurance.status);
         addRow(state, "Checks", device.assurance.checks);
 
@@ -316,7 +321,7 @@ async function loadInventory() {
 
         status.textContent = "Inventory data loaded";
         document.getElementById("inventory-message").textContent =
-            `${inventory.length} device records · Sources: Intent, GNS3, Oxidized and Validation`;
+            `${inventory.length} device records · Sources: Network Intent, GNS3 discovery, Ansible + private Local Git, and Validation`;
 
         document.getElementById("last-updated").textContent =
             `Updated: ${new Date(data.generated_at).toLocaleString()}`;

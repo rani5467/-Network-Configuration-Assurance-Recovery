@@ -5,17 +5,11 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from validation.sources.local_git import (
-    DEFAULT_REPO,
-    LocalGitSource,
-    LocalGitError,
-    device_config_path,
-)
+from validation.sources.local_git import DEFAULT_REPO, device_config_path
 
 
 ROOT = Path(__file__).resolve().parents[2]
 MAPPING_FILE = ROOT / "nca_platform" / "config" / "device_mapping.local.json"
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
 GIT_REPO = DEFAULT_REPO
 STATE_FILE = ROOT / "data" / "backup-state.json"
 POLICY_FILE = ROOT / "config" / "policy.yml"

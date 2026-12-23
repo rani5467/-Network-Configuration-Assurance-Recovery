@@ -5,8 +5,10 @@ import unittest
 from audit.security_audit import (
     audit_aaa_configuration,
     audit_local_users,
+    audit_management_vlan,
     audit_snmp,
     audit_vty,
+    overall_status,
     parse_ios_config,
 )
 
@@ -43,6 +45,68 @@ class SnmpAuditTests(unittest.TestCase):
         actual = audit_snmp(load_config("snmp-good.cfg"))
         self.assertEqual(actual["status"], "MANUAL_REVIEW")
         self.assertIn("show snmp user", actual["detail"])
+
+    def test_disabled_optional_snmp_agent_is_not_applicable(self):
+        actual = audit_snmp(
+            parse_ios_config(""),
+            "%SNMP agent not enabled",
+            {"snmpv3": {"required": False}},
+        )
+        self.assertEqual(actual["status"], "NOT_APPLICABLE")
+
+    def test_disabled_required_snmp_agent_fails(self):
+        actual = audit_snmp(
+            parse_ios_config(""),
+            "%SNMP agent not enabled",
+            {"snmpv3": {"required": True}},
+        )
+        self.assertEqual(actual["status"], "FAIL")
+
+
+class ManagementVlanAuditTests(unittest.TestCase):
+    def test_router_does_not_require_switch_management_svi(self):
+        actual = audit_management_vlan(
+            parse_ios_config(""),
+            "R1",
+            None,
+            {},
+            device_role="ROUTER",
+        )
+        self.assertEqual(actual["status"], "NOT_APPLICABLE")
+
+    def test_switch_without_management_svi_fails(self):
+        actual = audit_management_vlan(
+            parse_ios_config(""),
+            "SW1",
+            None,
+            {},
+            device_role="DISTRIBUTION_SWITCH",
+        )
+        self.assertEqual(actual["status"], "FAIL")
+
+    def test_missing_device_role_requires_review(self):
+        actual = audit_management_vlan(parse_ios_config(""), "R1", None, {})
+        self.assertEqual(actual["status"], "MANUAL_REVIEW")
+
+
+class OverallStatusTests(unittest.TestCase):
+    def test_not_applicable_does_not_override_a_real_failure(self):
+        actual = overall_status([
+            {"status": "NOT_APPLICABLE"},
+            {"status": "FAIL"},
+        ])
+        self.assertEqual(actual, "FAIL")
+
+    def test_unknown_status_cannot_be_reported_as_pass(self):
+        actual = overall_status([
+            {"status": "PASS"},
+            {"status": "UNKNOWN"},
+        ])
+        self.assertEqual(actual, "MANUAL_REVIEW")
+
+    def test_all_not_applicable_returns_not_applicable(self):
+        actual = overall_status([{"status": "NOT_APPLICABLE"}])
+        self.assertEqual(actual, "NOT_APPLICABLE")
 
 
 class LocalUserAuditTests(unittest.TestCase):

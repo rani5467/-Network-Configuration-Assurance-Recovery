@@ -1,106 +1,100 @@
-# État du projet NCA-R — migration Ansible/Python
+# État du projet NCA-R
 
-**Branche :** feature/ansible-python-backup  
-**Base :** main au commit a9d2ef95d2e226af9108979d99ea35671810460f  
-**Statut :** intégration logicielle en cours ; non fusionnée.
+**Branche principale :** `main`  
+**Release :** `713bed1e93b401c9fd779e9d3f0806dd59b8c415`  
+**Date de publication :** 23 décembre 2026  
+**Statut :** version logicielle intégrée et contrôlée par CI ; validation SSH réelle du laboratoire encore requise.
 
-## 1. Objectif fonctionnel
+## 1. Périmètre retenu
 
-Promesse produit : **sauvegarder les configurations Cisco, montrer les changements et auditer les configurations.**
+Promesse du projet : **sauvegarder les configurations Cisco, montrer les changements et auditer les configurations.**
 
-Le périmètre cible est un laboratoire de deux ou trois appareils Cisco. Ansible collecte, Python contrôle et traite, Git local conserve l’historique. La récupération reste assistée et manuelle.
+Le projet reste volontairement limité à un petit laboratoire de deux ou trois équipements Cisco.
 
-## 2. Changements réalisés dans la branche
+- **Ansible** collecte le running-config et la sortie `show snmp user` par SSH.
+- **Python / NCA-R** orchestre les sauvegardes, vérifie les résultats par appareil, calcule SHA-256 et exécute les contrôles.
+- **Git local privé** conserve les versions des configurations ; le dépôt de données reste dans `data/` et n'est pas publié sur GitHub.
+- **FastAPI / Jinja2** fournit une interface de consultation et de lancement des opérations.
+- **Recovery Assistant** prépare un plan de récupération et un diff ; il n'applique pas de configuration sur les équipements.
 
-### Ansible
-- Inventaire exemple R1/SW1/SW2 et paramètres group_vars.
-- Playbook en lecture seule avec cisco.ios.ios_config backup: true.
-- Collecte séparée de show snmp user.
-- Collections Cisco IOS et netcommon déclarées.
-- Modèle Vault hors de group_vars ; secrets réels exclus de Git.
+Aucune base de données, Redis, microservices ou automatisation de restauration n'est nécessaire pour ce périmètre.
 
-### Python / Git
-- Nouveau scripts/backup.py pour lancer Ansible.
-- Résultat contrôlé par appareil et staging unique par exécution.
-- Snapshots conservés dans data/config-history/ (dépôt Git privé local).
-- SHA-256 et état dans data/backup-state.json.
-- last_success_at et last_change_at séparés.
-- Échec partiel d’un appareil sans suppression des sauvegardes réussies des autres.
-- Options Vault transmises à ansible-inventory et ansible-playbook.
+## 2. Fonctions présentes dans main
 
-### Intégration NCA-R
-- Nouveau validation/sources/local_git.py.
-- Validator, inventaire, historique et diff adaptés à la source locale.
-- Security Audit reçoit la politique YAML et les fichiers de l’exécution courante.
-- Page Backups renommée pour afficher l’hôte Ansible et la fraîcheur.
-- L’ancien connecteur de dépôt de configurations a été remplacé par validation/sources/local_git.py.
+### Sauvegarde et historique
+- Playbook Ansible en lecture seule pour le running-config et `show snmp user`.
+- Script `scripts/backup.py` pour lancer la collecte et traiter chaque appareil séparément.
+- Vérification des fichiers collectés, SHA-256 et état des sauvegardes.
+- Commit Git uniquement lorsque le contenu d'une configuration change.
+- Les échecs partiels ne suppriment pas les sauvegardes réussies des autres appareils.
+- Les opérations Web conservent un historique de runs et utilisent un fichier Vault temporaire protégé.
 
-## 3. Fichiers clés
+### Audit et conformité
+- Security Audit organisé en règles d'accès, d'identité, de réseau et de services.
+- Network Compliance avec les règles NET-004, NET-005 et NET-006.
+- Parser IOS partagé entre les modules d'analyse.
+- Résultats PASS, FAIL, NOT_APPLICABLE et MANUAL_REVIEW selon les preuves disponibles.
 
-- ansible/playbooks/backup.yml
-- ansible/inventory/lab.example.yml
-- ansible/inventory/group_vars/cisco_ios.yml
-- ansible/requirements.yml
-- ansible/requirements-control.txt
-- scripts/backup.py
-- config/policy.yml
-- validation/sources/local_git.py
-- tests/test_backup_manager.py
-- .github/workflows/ci.yml
+### Historique, diff et récupération
+- Source Git locale pour lire les snapshots, versions et derniers changements.
+- Comparaison de deux versions avec masquage de valeurs sensibles reconnues.
+- Recovery Assistant : comparaison, SHA-256 et plan soumis à validation humaine.
 
-Les données d’exploitation restent dans data/ et sont ignorées par Git.
+### Interface
+- Routes FastAPI réparties par domaine : système, topologie, appareils, configuration, backups, audit et assurance.
+- Pages de consultation conservées dans l'interface NCA-R.
 
-## 4. Compatibilité Python / Ansible
+## 3. Nettoyage de l'ancien mécanisme
 
-Le serveur Debian 12 précédemment inventorié utilisait Python 3.11. Ansible Core 2.22.1 nécessite Python 3.13 ou plus récent sur le contrôleur. La stratégie proposée garde l’application NCA-R dans son environnement Python 3.11 et installe Ansible dans un environnement de contrôle Python 3.13 distinct. Les binaires Ansible doivent être dans le PATH lorsque scripts/backup.py est exécuté.
+- Le connecteur obsolète `validation/sources/oxidized_git.py` a été supprimé de `main`.
+- Le code principal utilise désormais `validation/sources/local_git.py`.
+- La recherche du code courant n'a trouvé aucune référence à `Oxidized`, `oxidized_git` ou `router.db`.
+- Les anciens commits et branches Git sont conservés comme historique ; ils ne font pas partie du code courant de `main`.
+- La mise à jour du dépôt GitHub ne désinstalle pas le service Oxidized éventuellement présent sur le serveur Debian et ne supprime pas ses données historiques locales.
 
-## 5. Tests CI observés
+## 4. Vérification logicielle
 
-Le workflow .github/workflows/ci.yml contient :
-- compilation Python sous Python 3.11 ;
-- tests d’audit ;
-- tests unitaires Backup Manager avec mocks ;
-- validation de l’inventaire exemple et syntax-check du playbook sous Python 3.13.
+Le workflow GitHub Actions a réussi sur le commit de branche qui a été publié dans main :
 
-Dernier état CI inspecté avant les derniers correctifs :
-- compilation Python : PASS ;
-- 8 tests d’audit : PASS ;
-- syntax-check Ansible : PASS ;
-- tests Backup Manager : 3 PASS, 1 FAIL à cause d’une différence de fin de ligne : le lecteur Git supprimait le dernier caractère newline.
+- Compilation des modules Python.
+- Smoke test du CLI Security Audit.
+- Tests de régression Security Audit.
+- Tests Local Git.
+- Tests Backup Manager et Backup Jobs.
+- Installation des collections Cisco IOS.
+- Validation de l'inventaire exemple.
+- Syntax-check du playbook Ansible en lecture seule.
 
-Le lecteur LocalGitSource a été corrigé pour préserver les fins de ligne dans le contenu de configuration. Un nouveau run CI doit confirmer le correctif. Ne pas déclarer les tests verts avant cette confirmation.
+Run de référence : [GitHub Actions #113](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/actions/runs/51375448938).
 
-Les tests CI avec mocks ne remplacent pas les essais SSH sur les équipements réels.
+Les tests Backup utilisent un runner simulé. Un résultat CI vert ne prouve pas encore la connectivité SSH aux équipements réels.
 
-## 6. Ce qui reste à valider
+## 5. Validation restante dans le laboratoire
 
-1. Nouveau résultat CI après le correctif LocalGitSource.
-2. Installation de l’environnement Ansible Python 3.13 sur le serveur Debian.
-3. Création de l’inventaire réel et du fichier Vault chiffré.
-4. Première sauvegarde de R1 uniquement.
-5. Sauvegarde inchangée, puis changement contrôlé et nouvelle version Git.
-6. Test d’un équipement inaccessible et conservation des backups des autres.
-7. Security Audit et Network Compliance sur les snapshots locaux.
-8. Démarrage de l’interface et vérification de la page Backups.
-9. Timer systemd et authentification Web : phases ultérieures.
+1. Préparer l'inventaire privé et Ansible Vault sur Debian.
+2. Vérifier la clé SSH et commencer par une sauvegarde R1.
+3. Vérifier le fichier, la preuve SNMP et le commit Git local.
+4. Répéter sans changement et confirmer qu'aucun commit de configuration supplémentaire n'est créé.
+5. Effectuer un changement contrôlé et confirmer l'apparition d'une nouvelle version et d'un diff.
+6. Tester un appareil inaccessible et vérifier que les sauvegardes réussies des autres appareils sont conservées.
+7. Répéter sur SW1 et SW2, puis vérifier Audit, Compliance et l'interface.
 
-Aucune commande de collecte n’a encore été exécutée contre les équipements réels dans le cadre de cette branche. Ne pas déclarer le laboratoire validé avant les essais ci-dessus.
+La planification systemd et l'authentification Web ne sont pas activées dans cette release. Elles ne sont pas nécessaires pour présenter le flux manuel du projet.
 
-## 7. Sécurité
+## 6. Protection des données
 
-- Ne pas committer l’inventaire réel ou le fichier Vault.
-- Ne pas pousser le dépôt data/config-history vers GitHub.
-- Conserver les clés SSH vérifiées.
-- Le playbook ne doit contenir aucune commande qui applique une configuration.
-- Le Recovery Assistant reste manuel.
-- Ne pas supprimer le service ou les données historiques de l’ancien collecteur sur Debian avant validation des nouvelles sauvegardes et conservation d’une copie de sécurité.
+Ne jamais publier :
+- `ansible/inventory/lab.yml` ;
+- `ansible/inventory/group_vars/vault.yml` ;
+- le mot de passe Vault ;
+- `data/` et le dépôt `data/config-history/` ;
+- les configurations IOS réelles, preuves et rapports confidentiels ;
+- `intent/network_intent.json` et le mapping local GNS3.
 
-## 8. État Git
+Conserver les anciennes données de configuration jusqu'à ce que la nouvelle collecte ait été testée et qu'une copie de sécurité vérifiée de l'historique soit disponible.
 
-La branche feature/ansible-python-backup est isolée de main. La migration ne doit être fusionnée qu’après :
-- CI verte ;
-- revue du diff ;
-- premier backup réel de R1 ;
-- sauvegarde réelle des trois appareils ;
-- vérification de l’historique et des différences ;
-- confirmation que les données privées restent hors de GitHub.
+## 7. État des Pull Requests
+
+- [PR #6 — release NCA-R](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/6) : fusionnée dans `main`.
+- PR #5 : fermée, remplacée par la release consolidée.
+- PR #4 : fermée, son plan de migration a été remplacé par l'implémentation publiée.

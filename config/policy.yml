@@ -8,6 +8,9 @@ backup:
   serial: 1
 
 audit:
+  management_vlan_applicable_roles:
+    - DISTRIBUTION_SWITCH
+    - ACCESS_SWITCH
   vty_max_idle_seconds: 600
   management_vlan: 99
   trunk_allowed_vlans:
@@ -20,6 +23,7 @@ audit:
     - 9
   legacy_secret_type_5: MANUAL_REVIEW
   snmpv3:
+    required: false
     require_authentication: true
     require_privacy: true
     authentication_prefixes:

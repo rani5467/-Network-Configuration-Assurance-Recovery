@@ -1,11 +1,19 @@
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field, SecretStr
 
+from nca_platform.services.backup_jobs import (
+    BackupRunInProgress,
+    execute_backup_run,
+    get_backup_run,
+    list_backup_runs,
+    start_backup_run,
+)
 from nca_platform.services.dashboard import load_dashboard_data
 from nca_platform.services.gns3_service import (
     get_projects,
@@ -38,6 +46,30 @@ app.mount(
 templates = Jinja2Templates(
     directory=PLATFORM_DIR / "templates"
 )
+
+
+class BackupRunRequest(BaseModel):
+    devices: list[str] = Field(default_factory=list)
+    vault_password: SecretStr
+
+
+def _require_local_same_origin(request: Request) -> None:
+    client_host = request.client.host if request.client else ""
+    if client_host not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Backup operations are only available from the local control node.",
+        )
+
+    origin = request.headers.get("origin")
+    host = request.headers.get("host")
+    expected_origin = f"{request.url.scheme}://{host}" if host else ""
+    if not origin or origin.rstrip("/") != expected_origin.rstrip("/"):
+        raise HTTPException(
+            status_code=403,
+            detail="Cross-origin backup requests are not allowed.",
+        )
+
 
 
 @app.get("/api/health", tags=["System"])
@@ -296,6 +328,56 @@ def device_configuration_diff(
             status_code=503,
             detail="Configuration comparison is unavailable.",
         ) from error
+
+
+
+@app.get("/api/backups/runs", tags=["Configuration Management"])
+def backup_run_history(limit: int = Query(20, ge=1, le=100)):
+    try:
+        return list_backup_runs(limit=limit)
+    except (RuntimeError, OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read backup operation history.",
+        ) from error
+
+
+@app.get("/api/backups/runs/{run_id}", tags=["Configuration Management"])
+def backup_run_details(run_id: str):
+    try:
+        run = get_backup_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Backup run not found.")
+        return run
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/backups/run", tags=["Configuration Management"])
+def backup_run_start(
+    payload: BackupRunRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+):
+    _require_local_same_origin(request)
+    password = payload.vault_password.get_secret_value()
+    try:
+        job, resolved_hosts = start_backup_run(payload.devices, password)
+    except BackupRunInProgress as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+    background_tasks.add_task(
+        execute_backup_run,
+        job["run_id"],
+        job["requested_devices"],
+        resolved_hosts,
+        password,
+    )
+    return job
 
 
 @app.get("/backups", response_class=HTMLResponse, tags=["Configuration Management"])

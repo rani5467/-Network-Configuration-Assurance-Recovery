@@ -23,7 +23,8 @@ class ApiRouteRegistrationTests(unittest.TestCase):
             ("GET", "/security-audit"),
             ("GET", "/assurance"),
         }
-        self.assertTrue(expected.issubset(self.registered))
+        missing = expected - self.registered
+        self.assertFalse(missing, f"Missing routes: {sorted(missing)}; registered: {sorted(self.registered)}")
 
     def test_existing_api_routes_are_preserved(self):
         expected = {

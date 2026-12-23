@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from audit.security_audit import parse_ios_config
+from network.ios_parser import parse_ios_config
 from validation.sources.local_git import LocalGitSource
 from validation.rules.net_004_trunk_mode import validate_net_004
 from validation.rules.net_005_trunk_allowed_vlans import validate_net_005

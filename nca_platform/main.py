@@ -158,6 +158,16 @@ def devices_inventory():
                     "backup_status": (
                         device["configuration"]["backup"]["status"]
                     ),
+                    "backup_freshness": (
+                        device["configuration"]["backup"].get(
+                            "freshness", {}
+                        ).get("status", "UNKNOWN")
+                    ),
+                    "backup_version_count": (
+                        device["configuration"]["backup"].get(
+                            "version_count", 0
+                        )
+                    ),
                     "assurance": {
                         "status": device["assurance"]["status"],
                         "checks": device["assurance"]["checks"],

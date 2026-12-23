@@ -110,42 +110,12 @@ def _inventory_hosts(inventory: Path, *, runner: Callable,
     return sorted(set(normalized))
 
 
-def _ensure_git_repository(repo: Path) -> None:
-    repo.mkdir(parents=True, exist_ok=True)
-    if not (repo / ".git").exists():
-        init = subprocess.run(
-            ["git", "-C", str(repo), "init"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=20,
-        )
-        if init.returncode != 0:
-            raise BackupError("Unable to initialize the private local Git history.")
-    for key, value in (
-        ("user.name", "NCA-R Backup"),
-        ("user.email", "nca-r-backup@localhost"),
-    ):
-        check = subprocess.run(
-            ["git", "-C", str(repo), "config", "--get", key],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=20,
-        )
-        if check.returncode != 0:
-            configured = subprocess.run(
-                ["git", "-C", str(repo), "config", key, value],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=20,
-            )
-            if configured.returncode != 0:
-                raise BackupError("Unable to configure the private local Git repository.")
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+def _git(
+    repo: Path,
+    *args: str,
+    allowed_return_codes: tuple[int, ...] = (0,),
+) -> subprocess.CompletedProcess:
+    """Run one local Git command and validate its expected exit status."""
     try:
         result = subprocess.run(
             ["git", "-C", str(repo), *args],
@@ -156,26 +126,48 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise BackupError("A local Git operation failed.") from error
-    if result.returncode != 0:
+    if result.returncode not in allowed_return_codes:
         raise BackupError("A local Git operation failed.")
     return result
+
+
+def _ensure_git_repository(repo: Path) -> None:
+    repo.mkdir(parents=True, exist_ok=True)
+    if not (repo / ".git").exists():
+        try:
+            _git(repo, "init")
+        except BackupError as error:
+            raise BackupError("Unable to initialize the private local Git history.") from error
+
+    for key, value in (
+        ("user.name", "NCA-R Backup"),
+        ("user.email", "nca-r-backup@localhost"),
+    ):
+        check = _git(repo, "config", "--get", key, allowed_return_codes=(0, 1))
+        if check.returncode == 1:
+            try:
+                _git(repo, "config", key, value)
+            except BackupError as error:
+                raise BackupError(
+                    "Unable to configure the private local Git repository."
+                ) from error
 
 
 def _commit_configuration(repo: Path, device: str, timestamp: str) -> tuple[bool, str | None]:
     relative = f"devices/{device}.cfg"
     _git(repo, "add", "--", relative)
 
-    diff = subprocess.run(
-        ["git", "-C", str(repo), "diff", "--cached", "--quiet", "--", relative],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=20,
+    diff = _git(
+        repo,
+        "diff",
+        "--cached",
+        "--quiet",
+        "--",
+        relative,
+        allowed_return_codes=(0, 1),
     )
     if diff.returncode == 0:
         return False, _git(repo, "rev-parse", "HEAD").stdout.strip()
-    if diff.returncode != 1:
-        raise BackupError("Unable to inspect staged configuration changes.")
 
     message = f"backup: {device} at {timestamp}"
     _git(repo, "commit", "--only", "-m", message, "--", relative)

@@ -537,13 +537,53 @@ def load_device_evidence(device: str) -> dict | None:
     return evidence
 
 
+def load_device_role(device: str) -> str | None:
+    """Read the logical device role from the local Network Intent."""
+    intent_path = ROOT / "intent" / "network_intent.json"
+    if not intent_path.is_file():
+        return None
+    try:
+        intent = json.loads(intent_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    for item in intent.get("devices", []):
+        if isinstance(item, dict) and item.get("id") == device:
+            role = item.get("role")
+            return role.strip().upper() if isinstance(role, str) and role.strip() else None
+    return None
+
+
 def audit_management_vlan(
     config: dict,
     device: str,
     evidence: dict | None,
     policy: dict | None = None,
+    device_role: str | None = None,
 ) -> dict:
-    vlan_id = int((policy or {}).get("management_vlan", EXPECTED_MGMT_VLAN))
+    audit_policy = policy or {}
+    applicable_roles = {
+        str(role).strip().upper()
+        for role in audit_policy.get(
+            "management_vlan_applicable_roles",
+            ["DISTRIBUTION_SWITCH", "ACCESS_SWITCH"],
+        )
+        if str(role).strip()
+    }
+    if not device_role:
+        return result(
+            "MANAGEMENT_VLAN",
+            "MANUAL_REVIEW",
+            "Device role is unavailable in Network Intent; cannot determine whether an SVI is required.",
+        )
+    if device_role.strip().upper() not in applicable_roles:
+        return result(
+            "MANAGEMENT_VLAN",
+            "NOT_APPLICABLE",
+            f"Device role {device_role} does not use the switch management-SVI check.",
+        )
+
+    vlan_id = int(audit_policy.get("management_vlan", EXPECTED_MGMT_VLAN))
     svi = None
 
     for name, commands in config["sections"].items():
@@ -827,6 +867,23 @@ def audit_snmp(config: dict, show_snmp_user_output: str | None = None, policy: d
             "SNMP community configuration (v1/v2c) was detected. Remove unused communities and use SNMPv3 authPriv where SNMP is required.",
         )
 
+    if show_snmp_user_output and re.search(
+        r"%?\\s*SNMP agent not enabled\\b",
+        show_snmp_user_output,
+        re.IGNORECASE,
+    ):
+        if snmp_policy.get("required", False):
+            return result(
+                "SNMP_SECURITY",
+                "FAIL",
+                "The SNMP agent is disabled, but the network policy requires SNMP.",
+            )
+        return result(
+            "SNMP_SECURITY",
+            "NOT_APPLICABLE",
+            "The SNMP agent is disabled and no SNMP community was found; SNMP is optional under the current policy.",
+        )
+
     if not show_snmp_user_output or not show_snmp_user_output.strip():
         if any(line.startswith("snmp-server user ") for line in snmp_lines):
             detail = "SNMP user lines in running-config are not treated as proof of active SNMPv3 users. Capture 'show snmp user' and provide the output as audit/evidence/<device>.show-snmp-user.txt."
@@ -993,16 +1050,17 @@ def audit_acl(config: dict) -> dict:
 def overall_status(results: list[dict]) -> str:
     statuses = {item["status"] for item in results}
 
+    if not statuses or statuses == {"NOT_APPLICABLE"}:
+        return "NOT_APPLICABLE"
     if "FAIL" in statuses:
         return "FAIL"
-
-    if "MANUAL_REVIEW" in statuses:
+    if statuses.intersection({"MANUAL_REVIEW", "UNKNOWN", "UNSUPPORTED"}):
         return "MANUAL_REVIEW"
+    if statuses.issubset({"PASS", "NOT_APPLICABLE"}):
+        return "PASS"
 
-    if statuses == {"NOT_APPLICABLE"}:
-        return "NOT_APPLICABLE"
-
-    return "PASS"
+    # Unknown future status values must never be silently treated as PASS.
+    return "MANUAL_REVIEW"
 
 
 def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict | None = None) -> dict:
@@ -1010,6 +1068,7 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict
     config = parse_ios_config(text)
     evidence = load_device_evidence(path.stem)
     snmp_user_output = load_snmp_user_output(path.stem, snmp_evidence_dir)
+    device_role = load_device_role(path.stem)
 
     results = [
         audit_ssh_version(config),
@@ -1019,7 +1078,9 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict
         audit_local_users(config, policy),
         audit_aaa_configuration(config),
         audit_enable_secret(config),
-        audit_management_vlan(config, path.stem, evidence, policy),
+        audit_management_vlan(
+            config, path.stem, evidence, policy, device_role=device_role
+        ),
         audit_trunks(config, policy),
         audit_snmp(config, snmp_user_output, policy),
         audit_http_management(config),
@@ -1029,6 +1090,7 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None, policy: dict
 
     return {
         "device": path.stem,
+        "device_role": device_role,
         "source_file": str(path.relative_to(ROOT)),
         "audited_at": datetime.now(timezone.utc).isoformat(),
         "audit_type": (

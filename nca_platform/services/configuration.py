@@ -130,19 +130,24 @@ def get_configuration_history(device_id, limit=20):
     try:
         source = _local_source()
         repository_revision = source.head()
-    except ConfigurationError:
+    except (ConfigurationError, LocalGitError):
         return _missing_history(device_id, device, state)
 
-    if device not in source.list_devices(repository_revision):
-        return _missing_history(
-            device_id, device, state, repository_revision
-        )
+    try:
+        if device not in source.list_devices(repository_revision):
+            return _missing_history(
+                device_id, device, state, repository_revision
+            )
 
-    versions = source.list_versions(
-        device,
-        limit=limit,
-        revision=repository_revision,
-    )
+        versions = source.list_versions(
+            device,
+            limit=limit,
+            revision=repository_revision,
+        )
+        current_blob_sha = source.blob_id(device, repository_revision)
+        version_count = source.version_count(device, repository_revision)
+    except LocalGitError as error:
+        raise ConfigurationError("Unable to read configuration history.") from error
     backup_status = state.get("status", "SUCCESS")
     if backup_status not in {"SUCCESS", "FAILED_LAST_ATTEMPT", "HISTORY_ERROR"}:
         backup_status = "SUCCESS"
@@ -152,8 +157,8 @@ def get_configuration_history(device_id, limit=20):
         "inventory_hostname": device,
         "backup_status": backup_status,
         "repository_revision": repository_revision,
-        "current_blob_sha": source.blob_id(device, repository_revision),
-        "version_count": source.version_count(device, repository_revision),
+        "current_blob_sha": current_blob_sha,
+        "version_count": version_count,
         "versions_returned": len(versions),
         "versions": versions,
         "latest_version": versions[0] if versions else None,
@@ -190,7 +195,7 @@ def load_configuration_inventory():
     repository_revision = None
     try:
         repository_revision = _local_source().head()
-    except ConfigurationError:
+    except (ConfigurationError, LocalGitError):
         pass
 
     return {

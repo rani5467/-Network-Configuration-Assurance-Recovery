@@ -32,9 +32,10 @@ Ce document décrit l’organisation de la branche Ansible/Python. Le projet vis
 | Fichier | Rôle |
 |---|---|
 | scripts/backup.py | Lance Ansible, traite les résultats par appareil, calcule SHA-256, met à jour l’état, Git local et lance l’audit |
-| validation/sources/local_git.py | Lecture des snapshots, commits et derniers changements du dépôt local |
+| network/ios_parser.py | Parser IOS partagé par Security Audit et Configuration Assurance ; parse les sections et les listes VLAN |
+| validation/sources/local_git.py | Interface Git locale commune : snapshots, versions, commits et derniers changements |
 | validation/engine/validator.py | Contrôle Network Intent par rapport aux snapshots Git locaux |
-| validation/parsers/ios.py | Extrait les sections IOS utiles aux règles NET |
+| validation/parsers/ios.py | Extrait les sections d'interfaces et les paramètres trunk utiles aux règles NET |
 | validation/rules/net_004_trunk_mode.py | Contrôle NET-004 |
 | validation/rules/net_005_trunk_allowed_vlans.py | Contrôle NET-005 |
 | validation/rules/net_006_native_vlan.py | Contrôle NET-006 |

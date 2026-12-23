@@ -32,6 +32,8 @@ jobs:
 
       - name: Compile Python modules
         run: python -m compileall -q audit nca_platform recovery scripts validation
+      - name: Smoke-test the standalone security audit CLI
+        run: python audit/security_audit.py --help > /dev/null
 
       - name: Run audit regression tests
         run: python -m unittest discover -s audit/tests -v

@@ -14,61 +14,79 @@
 {% set active_page = "assurance" %}
 {% include "_sidebar.html" %}
 
-<div class="assurance-app">
-  <header class="assurance-header">
+<main class="app-page assurance-app">
+  <header class="page-header">
     <div>
-      <div class="assurance-breadcrumb">NCA-R / CONFIGURATION MANAGEMENT / ASSURANCE</div>
-      <h1>Configuration Assurance</h1>
-      <p>Validate saved Cisco configurations against Network Intent.</p>
+      <div class="breadcrumb">CONFIGURATION / ASSURANCE</div>
+      <h1>Configuration assurance</h1>
+      <p class="page-subtitle">Compare saved Cisco configurations with Network Intent and review rule-level findings.</p>
     </div>
-    <div class="assurance-actions">
-      <span id="assurance-status">Loading reports...</span>
-      <button id="run-validation" type="button">Run Validation</button>
+    <div class="page-actions">
+      <span id="assurance-status" class="inline-status">Loading report…</span>
+      <button id="refresh-assurance" class="button button-secondary" type="button">Refresh</button>
+      <button id="run-validation" class="button button-primary" type="button">Run validation</button>
     </div>
   </header>
 
-  <section class="assurance-source">
-    <strong>Validation source</strong>
-    <span>Ansible-managed snapshots in private local Git</span>
-    <span class="source-separator">·</span>
-    <strong>Expected state</strong>
-    <span>Network Intent</span>
-    <span class="source-separator">·</span>
-    <strong>Rules</strong>
-    <span>NET-004 / NET-005 / NET-006</span>
+  <section class="assurance-context">
+    <div><span>CONFIGURATION INPUT</span><strong>Ansible snapshots · Private Local Git</strong></div>
+    <div><span>EXPECTED STATE</span><strong>Network Intent</strong></div>
+    <div><span>RULE SCOPE</span><strong>NET-004 · NET-005 · NET-006</strong></div>
+    <div><span>EXECUTION MODE</span><strong>Read-only validation</strong></div>
   </section>
 
-  <section class="assurance-metrics">
-    <article><span>Total checks</span><strong id="assurance-total">—</strong></article>
-    <article><span>PASS</span><strong id="assurance-pass">—</strong></article>
-    <article><span>FAIL</span><strong id="assurance-fail">—</strong></article>
-    <article><span>Manual review</span><strong id="assurance-review">—</strong></article>
-    <article><span>Unknown</span><strong id="assurance-unknown">—</strong></article>
+  <section class="compact-metrics assurance-metrics">
+    <div><span>Total checks</span><strong id="assurance-total">—</strong></div>
+    <div><span>Passed</span><strong id="assurance-pass">—</strong></div>
+    <div><span>Failed</span><strong id="assurance-fail">—</strong></div>
+    <div><span>Manual review</span><strong id="assurance-review">—</strong></div>
+    <div><span>Unknown</span><strong id="assurance-unknown">—</strong></div>
   </section>
 
-  <section class="assurance-panel">
-    <div class="assurance-panel-heading">
+  <section class="work-panel latest-report-panel">
+    <div class="panel-heading">
       <div>
-        <h2>Latest validation run</h2>
-        <p id="assurance-report-meta">No report loaded.</p>
+        <span class="section-kicker">LATEST VALIDATION</span>
+        <h2 id="assurance-report-heading">No report generated</h2>
+        <p id="assurance-report-meta">Run validation to create a report from the latest saved configurations.</p>
       </div>
-      <span id="assurance-report-state" class="assurance-tag">NO DATA</span>
+      <span id="assurance-report-state" class="state state-muted">NOT RUN</span>
     </div>
-    <div class="assurance-evidence" id="assurance-evidence">
-      Select Run Validation to inspect the latest saved configurations.
+    <div id="assurance-evidence" class="evidence-summary">
+      This check evaluates saved configuration snapshots. It does not test live traffic or prove that a device is fully secure.
+    </div>
+    <div class="report-footnote">
+      <span id="assurance-updated">Last update: not recorded</span>
+      <span id="assurance-result-count">0 results</span>
     </div>
   </section>
 
-  <section class="assurance-panel">
-    <div class="assurance-panel-heading">
+  <section class="work-panel findings-panel">
+    <div class="panel-heading inventory-panel-heading">
       <div>
-        <h2>Validation findings</h2>
-        <p>Each result is linked to a device, interface, rule and configuration evidence.</p>
+        <span class="section-kicker">RULE FINDINGS</span>
+        <h2>Validation results</h2>
+        <p>Filter by status or device to focus on the items that need review.</p>
       </div>
-      <span id="assurance-result-count" class="assurance-tag">0 RESULTS</span>
+      <div class="inventory-controls">
+        <label class="search-control">
+          <span>Device</span>
+          <input id="assurance-device-filter" type="search" placeholder="Search device or interface">
+        </label>
+        <label class="filter-control">
+          <span>Status</span>
+          <select id="assurance-status-filter">
+            <option value="all">All results</option>
+            <option value="FAIL">Failed</option>
+            <option value="MANUAL_REVIEW">Manual review</option>
+            <option value="UNKNOWN">Unknown</option>
+            <option value="PASS">Passed</option>
+          </select>
+        </label>
+      </div>
     </div>
-    <div class="assurance-table-wrap">
-      <table>
+    <div class="data-table-wrap">
+      <table class="operations-table assurance-results-table">
         <thead>
           <tr>
             <th>RULE</th>
@@ -81,41 +99,37 @@
           </tr>
         </thead>
         <tbody id="assurance-results">
-          <tr><td colspan="7">No validation results loaded.</td></tr>
+          <tr><td colspan="7" class="empty-cell">No validation results loaded.</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="assurance-panel">
-    <div class="assurance-panel-heading">
+  <section class="work-panel assurance-history-panel" id="run-history">
+    <div class="panel-heading">
       <div>
-        <h2>Run history</h2>
-        <p>Previously generated validation reports.</p>
+        <span class="section-kicker">AUDIT TRAIL</span>
+        <h2>Validation run history</h2>
+        <p>Previously generated reports with their source revision and check count.</p>
       </div>
-      <button id="refresh-assurance-history" type="button">Refresh history</button>
+      <button id="refresh-assurance-history" class="button button-secondary" type="button">Refresh history</button>
     </div>
-    <div class="assurance-history-wrap">
-      <table>
+    <div class="data-table-wrap">
+      <table class="operations-table">
         <thead>
-          <tr><th>REPORT</th><th>DATE</th><th>GIT REVISION</th><th>CHECKS</th><th>ACTION</th></tr>
+          <tr><th>REPORT</th><th>GENERATED</th><th>GIT REVISION</th><th>CHECKS</th><th>STATUS</th><th></th></tr>
         </thead>
         <tbody id="assurance-history">
-          <tr><td colspan="5">Loading report history...</td></tr>
+          <tr><td colspan="6" class="empty-cell">Loading report history…</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <p class="assurance-disclaimer">
-    Results evaluate saved configurations, not live operational interface state.
-    PASS applies only to the listed rules and scope; it does not certify the entire device as secure.
-  </p>
-
-  <footer class="assurance-footer">
-    NCA-R · Network Configuration Assurance &amp; Recovery
-    <span id="assurance-updated">Data not loaded</span>
+  <footer class="app-footer">
+    <span>NCA-R · Configuration Assurance</span>
+    <span>Results apply only to the rules and devices included in each report.</span>
   </footer>
-</div>
+</main>
 </body>
 </html>

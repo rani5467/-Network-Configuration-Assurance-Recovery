@@ -820,3 +820,31 @@ input::placeholder { color: #98a1ad !important; }
   .history-summary, .compare-summary { grid-template-columns: 1fr; }
   .app-page, .main-content, .devices-app, .topology-app, .assurance-app, .backups-app { padding: 16px 11px !important; }
 }
+
+
+/* SVG topology colours adapted for the light operations canvas */
+.topology-link.matched { stroke: #239269 !important; }
+.topology-link.discovered-only { stroke: #3978c7 !important; }
+.topology-link.missing { stroke: #c14d45 !important; }
+.link-label {
+  fill: #4b5868 !important;
+  stroke: #fbfcfd !important;
+  stroke-width: 5px !important;
+}
+.node-box {
+  fill: #ffffff !important;
+  stroke: #aeb9c6 !important;
+}
+.topology-node.managed .node-box { stroke: #3978c7 !important; }
+.topology-node.server .node-box { stroke: #8a75c9 !important; }
+.topology-node.endpoint .node-box { stroke: #98a4b2 !important; }
+.topology-node.selected .node-box,
+.topology-node:focus .node-box {
+  fill: #f3f7ff !important;
+  stroke: #245fbe !important;
+  stroke-width: 3px !important;
+}
+.node-name { fill: #1b2430 !important; }
+.node-meta { fill: #657181 !important; }
+.node-runtime { fill: #18794e !important; }
+.node-runtime.stopped { fill: #946200 !important; }

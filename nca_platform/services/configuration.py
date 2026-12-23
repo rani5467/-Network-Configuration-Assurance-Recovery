@@ -1,11 +1,10 @@
 """Configuration history API backed by the private Ansible-created local Git repo."""
 import json
 import re
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from validation.sources.local_git import DEFAULT_REPO, device_config_path
+from validation.sources.local_git import DEFAULT_REPO, LocalGitError, LocalGitSource
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,24 +23,11 @@ class DeviceNotManagedError(ValueError):
     pass
 
 
-def _git(*args, check=True):
-    if not GIT_REPO.is_dir() or not (GIT_REPO / ".git").exists():
-        raise ConfigurationError("Local configuration history is not initialized.")
-
+def _local_source() -> LocalGitSource:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(GIT_REPO), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=20,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise ConfigurationError("Local Git operation failed.") from error
-
-    if check and result.returncode != 0:
-        raise ConfigurationError("Unable to read local configuration history.")
-    return result
+        return LocalGitSource(GIT_REPO)
+    except LocalGitError as error:
+        raise ConfigurationError("Local configuration history is unavailable.") from error
 
 
 def _load_mapping():
@@ -113,15 +99,24 @@ def _freshness(last_success_at):
     }
 
 
-def _version_record(commit, timestamp, subject, device):
-    path = device_config_path(device)
-    blob = _git("rev-parse", f"{commit}:{path}").stdout.strip()
+def _missing_history(device_id: str, device: str, state: dict,
+                     repository_revision: str | None = None) -> dict:
+    status = state.get("status", "MISSING")
+    if status == "SUCCESS":
+        status = "HISTORY_ERROR"
+    if status not in {"FAILED_LAST_ATTEMPT", "HISTORY_ERROR"}:
+        status = "MISSING"
+
     return {
-        "commit": commit,
-        "short_commit": commit[:12],
-        "blob_sha": blob,
-        "timestamp": timestamp,
-        "subject": subject[:160],
+        "device_id": device_id,
+        "inventory_hostname": device,
+        "backup_status": status,
+        "repository_revision": repository_revision,
+        "version_count": 0,
+        "versions": [],
+        "last_success_at": state.get("last_success_at"),
+        "last_change_at": state.get("last_change_at"),
+        "freshness": _freshness(state.get("last_success_at")),
     }
 
 
@@ -131,72 +126,23 @@ def get_configuration_history(device_id, limit=20):
 
     device = _resolve_device(device_id)
     state = _read_state().get(device, {})
-    relative_path = device_config_path(device)
 
-    if not GIT_REPO.is_dir() or not (GIT_REPO / ".git").exists():
-        return {
-            "device_id": device_id,
-            "inventory_hostname": device,
-            "backup_status": "MISSING",
-            "repository_revision": None,
-            "version_count": 0,
-            "versions": [],
-            "last_success_at": state.get("last_success_at"),
-            "last_change_at": state.get("last_change_at"),
-            "freshness": _freshness(state.get("last_success_at")),
-        }
+    try:
+        source = _local_source()
+        repository_revision = source.head()
+    except ConfigurationError:
+        return _missing_history(device_id, device, state)
 
-    head_result = _git("rev-parse", "--verify", "HEAD", check=False)
-    if head_result.returncode != 0:
-        return {
-            "device_id": device_id,
-            "inventory_hostname": device,
-            "backup_status": "MISSING",
-            "repository_revision": None,
-            "version_count": 0,
-            "versions": [],
-            "last_success_at": state.get("last_success_at"),
-            "last_change_at": state.get("last_change_at"),
-            "freshness": _freshness(state.get("last_success_at")),
-        }
-    repository_revision = head_result.stdout.strip()
+    if device not in source.list_devices(repository_revision):
+        return _missing_history(
+            device_id, device, state, repository_revision
+        )
 
-    path_check = _git("cat-file", "-e", f"HEAD:{relative_path}", check=False)
-    if path_check.returncode != 0:
-        status = state.get("status", "MISSING")
-        if status == "SUCCESS":
-            status = "HISTORY_ERROR"
-        return {
-            "device_id": device_id,
-            "inventory_hostname": device,
-            "backup_status": status if status in {"FAILED_LAST_ATTEMPT", "HISTORY_ERROR"} else "MISSING",
-            "repository_revision": repository_revision,
-            "version_count": 0,
-            "versions": [],
-            "last_success_at": state.get("last_success_at"),
-            "last_change_at": state.get("last_change_at"),
-            "freshness": _freshness(state.get("last_success_at")),
-        }
-
-    count_result = _git("rev-list", "--count", "HEAD", "--", relative_path)
-    version_count = int(count_result.stdout.strip() or "0")
-    log_result = _git(
-        "log",
-        f"-n{limit}",
-        "--format=%H%x1f%cI%x1f%s",
-        "HEAD",
-        "--",
-        relative_path,
+    versions = source.list_versions(
+        device,
+        limit=limit,
+        revision=repository_revision,
     )
-
-    versions = []
-    for line in log_result.stdout.splitlines():
-        parts = line.split("\x1f", 2)
-        if len(parts) != 3:
-            continue
-        commit, timestamp, subject = parts
-        versions.append(_version_record(commit, timestamp, subject, device))
-
     backup_status = state.get("status", "SUCCESS")
     if backup_status not in {"SUCCESS", "FAILED_LAST_ATTEMPT", "HISTORY_ERROR"}:
         backup_status = "SUCCESS"
@@ -206,8 +152,8 @@ def get_configuration_history(device_id, limit=20):
         "inventory_hostname": device,
         "backup_status": backup_status,
         "repository_revision": repository_revision,
-        "current_blob_sha": _git("rev-parse", f"HEAD:{relative_path}").stdout.strip(),
-        "version_count": version_count,
+        "current_blob_sha": source.blob_id(device, repository_revision),
+        "version_count": source.version_count(device, repository_revision),
         "versions_returned": len(versions),
         "versions": versions,
         "latest_version": versions[0] if versions else None,
@@ -217,7 +163,6 @@ def get_configuration_history(device_id, limit=20):
         "snmp_evidence": state.get("snmp_evidence", "UNKNOWN"),
         "content_exposed": False,
     }
-
 
 def load_configuration_inventory():
     mapping = _load_mapping()
@@ -243,10 +188,10 @@ def load_configuration_inventory():
         })
 
     repository_revision = None
-    if GIT_REPO.is_dir() and (GIT_REPO / ".git").exists():
-        result = _git("rev-parse", "--verify", "HEAD", check=False)
-        if result.returncode == 0:
-            repository_revision = result.stdout.strip()
+    try:
+        repository_revision = _local_source().head()
+    except ConfigurationError:
+        pass
 
     return {
         "schema_version": "1.1",

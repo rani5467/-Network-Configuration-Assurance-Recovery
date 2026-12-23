@@ -75,6 +75,57 @@ class LocalGitSource:
         commit, timestamp, subject = output.split("\x1f", 2)
         return {"commit": commit, "timestamp": timestamp, "subject": subject}
 
+    def list_version_commits(self, device: str, revision: str = "HEAD") -> list[str]:
+        """Return commits that changed one device configuration."""
+        path = device_config_path(device)
+        output = self._git(
+            "log", "--format=%H", revision, "--", path, check=False
+        )
+        return [line for line in output.splitlines() if line]
+
+    def version_count(self, device: str, revision: str = "HEAD") -> int:
+        """Count saved versions for one device configuration."""
+        path = device_config_path(device)
+        output = self._git(
+            "rev-list", "--count", revision, "--", path, check=False
+        )
+        return int(output.strip() or "0")
+
+    def blob_id(self, device: str, revision: str = "HEAD") -> str:
+        """Return the Git blob identifier for one device configuration."""
+        path = device_config_path(device)
+        return self._git("rev-parse", f"{revision}:{path}")
+
+    def list_versions(self, device: str, limit: int = 20,
+                      revision: str = "HEAD") -> list[dict]:
+        """Return recent version metadata without exposing configuration text."""
+        if not 1 <= limit <= 50:
+            raise ValueError("History limit must be between 1 and 50.")
+
+        path = device_config_path(device)
+        output = self._git(
+            "log",
+            f"-n{limit}",
+            "--format=%H%x1f%cI%x1f%s",
+            revision,
+            "--",
+            path,
+        )
+        versions = []
+        for line in output.splitlines():
+            parts = line.split("\x1f", 2)
+            if len(parts) != 3:
+                continue
+            commit, timestamp, subject = parts
+            versions.append({
+                "commit": commit,
+                "short_commit": commit[:12],
+                "blob_sha": self._git("rev-parse", f"{commit}:{path}"),
+                "timestamp": timestamp,
+                "subject": subject[:160],
+            })
+        return versions
+
     def load_snapshot(self, devices: list[str]) -> dict:
         revision = self.head()
         available = set(self.list_devices(revision))

@@ -148,7 +148,7 @@ Le fichier audit/security_audit.py contient un moteur Python qui lit les fichier
 - journalisation ;
 - présence et application de listes de contrôle d’accès (ACL).
 
-L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Le Backup Manager fournit automatiquement les configurations et les sorties `show snmp user` à Security Audit après une collecte Ansible réussie. Le moteur d’audit reste hors ligne et ne se connecte pas directement aux équipements. Huit tests unitaires ciblés couvrent SNMPv3, les comptes locaux et AAA (`python3 -m unittest discover -s audit/tests -v`).
+L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Le Backup Manager fournit automatiquement les configurations et les sorties `show snmp user` à Security Audit après une collecte Ansible réussie. Le moteur d’audit reste hors ligne et ne se connecte pas directement aux équipements. Les tests unitaires couvrent notamment SNMPv3, les comptes locaux, AAA, le dépôt Git local, les opérations Backup et les routes API (`python -m unittest discover -s audit/tests -v`, `python -m unittest discover -s validation/tests -v` et `python -m unittest discover -s tests -v`).
 
 ### 5.4 Historique et comparaison des configurations
 
@@ -403,9 +403,9 @@ Les limites suivantes doivent être prises en compte dans le mémoire et avant u
 - Le diff masque plusieurs motifs connus mais doit être testé sur davantage de syntaxes de configuration.
 - Le Recovery Assistant prépare un plan ; il ne restaure pas automatiquement l’équipement.
 - La topologie GNS3 représente le laboratoire et non nécessairement un état opérationnel réel.
-- Aucun fichier de test unitaire réel n’a été recensé dans validation/tests/ ; des tests reproductibles doivent être ajoutés.
+- Les tests unitaires sont présents dans audit/tests/, validation/tests/ et tests/. La CI vérifie la compilation Python, les tests et la syntaxe du playbook Ansible ; ces contrôles automatisés ne remplacent pas les essais SSH sur les équipements réels.
 - Node.js n’était pas installé lors de la synchronisation du serveur ; la vérification syntaxique des scripts JavaScript reste à réaliser.
-- L’intégration Ansible, Netmiko, Paramiko ou NAPALM n’est pas confirmée dans l’environnement actuel et ne doit pas être annoncée comme déjà implémentée.
+- Ansible est le collecteur implémenté pour Cisco IOS. La compatibilité SSH et les résultats doivent encore être validés sur les équipements réels du laboratoire.
 
 ## 13. Sécurité et périmètre d’utilisation
 
@@ -415,10 +415,12 @@ Toute restauration réelle nécessite l’identification de l’équipement, la 
 
 ## 14. État de publication
 
-La synchronisation des 23 fichiers source du serveur a été publiée dans la branche :
+La version actuelle de NCA-R est publiée dans la branche principale `main`.
 
-- Branche : sync/nca-r-server-source-20261222
-- Commit source : 61e9b04
-- Pull Request : [PR #1 — synchronisation du code NCA-R](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/1)
+- Release commit : `713bed1e93b401c9fd779e9d3f0806dd59b8c415`
+- Pull Request de publication : [PR #6 — version intégrée et testée de NCA-R](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/6) — fusionnée le 23 décembre 2026.
+- La migration du code de sauvegarde vers Ansible + Python est intégrée.
+- L’ancien connecteur `validation/sources/oxidized_git.py` a été supprimé du code principal.
+- La CI du commit de release a passé les tests Python et la vérification syntaxique Ansible.
 
-Le Pull Request est destiné à la revue avant fusion. La branche main n’est pas modifiée tant que la PR n’est pas fusionnée.
+Les tests CI utilisent des données simulées pour les opérations Backup. La connexion SSH réelle aux équipements Cisco du laboratoire reste à valider. La mise à jour GitHub ne supprime ni le service Oxidized ni ses anciennes données sur le serveur Debian ; les conserver jusqu’à validation de la nouvelle collecte et préservation de l’historique.

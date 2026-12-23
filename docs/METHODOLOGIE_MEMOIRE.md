@@ -7,7 +7,7 @@
 
 Nom technique du prototype : **NCA-R — Network Configuration Assurance & Recovery**.
 
-Cet intitulé met l’accent sur les problèmes d’administration réseau traités. Il ne présente pas le projet comme un simple site Web. Il tient également compte du fait que la collecte périodique des configurations est assurée par un outil externe (Oxidized), tandis que les fonctions de conformité, d’audit, de comparaison et de récupération assistée sont réalisées dans NCA-R.
+Cet intitulé met l’accent sur les problèmes d’administration réseau traités. Il ne présente pas le projet comme un simple site Web. La collecte des configurations est exécutée par Ansible, tandis que Python/NCA-R coordonne les sauvegardes, l’historique Git local, les contrôles de conformité, l’audit, la comparaison et la récupération assistée.
 
 **À faire valider par l’encadreur :** l’intitulé final, le périmètre exact des équipements, le contexte de l’entreprise ou du laboratoire et le plan imposé par l’établissement. Ce document propose une démarche adaptée à un mémoire pratique BTS ASRI ; il ne prétend pas reproduire un formulaire réglementaire national unique.
 
@@ -55,8 +55,8 @@ Réaliser une solution intégrée de gestion de versions, de contrôle de confor
 
 ### Objectifs spécifiques
 
-- intégrer un mécanisme de sauvegarde périodique avec Oxidized ;
-- exploiter le dépôt Git pour rechercher les snapshots et leurs révisions ;
+- intégrer une collecte SSH des configurations Cisco avec Ansible ;
+- utiliser Python pour vérifier les sauvegardes par équipement et les enregistrer dans un dépôt Git local privé ;
 - définir les paramètres attendus dans un Network Intent ;
 - réaliser les contrôles NET-004, NET-005 et NET-006 ;
 - développer un moteur Python d’audit de sécurité ciblé sur Cisco IOS ;
@@ -111,9 +111,9 @@ Concevoir la chaîne technique avant l’implémentation.
 
 Travaux à réaliser :
 - dessiner l’architecture physique/logique du laboratoire ;
-- distinguer les équipements, Oxidized, Git, GNS3 et NCA-R ;
+- distinguer les équipements, l’inventaire Ansible, le Backup Manager Python, Git local, GNS3 facultatif et les moteurs NCA-R ;
 - définir le format du Network Intent ;
-- définir le mapping local entre identifiants de projet et nœuds Oxidized/GNS3 ;
+- définir la correspondance entre identifiants du Network Intent, inventory_hostname Ansible et nœuds GNS3 si cette vue est utilisée ;
 - définir les règles de conformité et les statuts de résultat ;
 - définir les contrôles de sécurité et leurs limites ;
 - définir le format des rapports et leurs métadonnées ;
@@ -126,11 +126,11 @@ Livrables : diagramme d’architecture, schéma des flux, exemple d’Intent, ta
 Réaliser les modules avec Python et configurer les outils externes nécessaires.
 
 Ordre recommandé :
-1. préparer Debian, Python, Git et l’environnement virtuel ;
-2. installer et configurer Oxidized séparément ;
-3. vérifier que les équipements du laboratoire sont joignables en SSH ;
-4. confirmer l’existence de snapshots et d’un historique Git ;
-5. développer et vérifier le connecteur Git ;
+1. préparer Debian, Python, Git et les environnements virtuels séparés de l’application et du contrôleur Ansible ;
+2. installer ansible-core et les collections Cisco IOS / netcommon ;
+3. préparer l’inventaire Ansible, le fichier Vault chiffré et le Network Intent ;
+4. tester une collecte R1 puis SW1 et SW2 ;
+5. vérifier les snapshots, les hashes et l’historique Git local ;
 6. définir le Network Intent de test ;
 7. implémenter le parsing IOS et les règles de conformité ;
 8. développer les contrôles Security Audit ;
@@ -192,7 +192,7 @@ Configurations réseau, sauvegarde, historisation, Git, audit de sécurité, con
 Cahier des charges, architecture générale, flux de données, Network Intent, règles de contrôle, sources externes et sécurité de la solution.
 
 ### Chapitre 4 — Réalisation et intégration
-Configuration d’Oxidized, dépôt Git, développement Python, parser Cisco IOS, Validator, Security Audit, comparaison, Recovery Assistant, GNS3 et interface secondaire.
+Inventaire et playbook Ansible, collecte SSH, Backup Manager Python, dépôt Git local, parser Cisco IOS, Validator, Security Audit, comparaison, Recovery Assistant et interface secondaire.
 
 ### Chapitre 5 — Tests, résultats et discussion
 Scénarios, résultats attendus/observés, captures expurgées, analyse des écarts, limites et mesures correctives.
@@ -208,13 +208,15 @@ Bilan par rapport aux objectifs, difficultés, limites, améliorations et perspe
 - le diff permet de comprendre les changements sans exposer les secrets reconnus ;
 - le plan de récupération identifie ses sources et ses empreintes ;
 - aucune restauration n’est lancée sans revue ni approbation ;
-- les limites de l’intégration Oxidized/GNS3 et les opérations manuelles sont clairement expliquées.
+- les limites de la collecte Ansible, des sorties IOS, de Git local et les opérations manuelles sont clairement expliquées.
 
 ## 8. Précautions de périmètre
 
-- Oxidized est un logiciel externe intégré, pas un moteur développé dans NCA-R.
-- La collecte de configurations est planifiée par Oxidized ; NCA-R ne planifie pas actuellement l’ensemble des contrôles.
-- Le Security Audit traite des fichiers locaux et n’est pas encore relié automatiquement au dépôt Git Oxidized.
+- Ansible est l’outil de collecte piloté par le Backup Manager Python.
+- Dans la version actuelle, la collecte est lancée à la demande ; un timer systemd sera ajouté après validation des scénarios manuels.
+- Python transmet à Security Audit les snapshots et preuves collectés pendant l’exécution courante.
+- Git local conserve les versions et n’est pas un dépôt distant public.
+- La topologie GNS3 est secondaire et peut être retirée du périmètre final si elle n’apporte pas de valeur à la démonstration.
 - Le Recovery Assistant ne déploie pas de commandes sur les équipements.
 - Les fonctionnalités d’interface ne sont pas le résultat principal du mémoire.
 - L’intitulé et le plan doivent être validés par l’encadreur et ajustés au contexte réel du stage.

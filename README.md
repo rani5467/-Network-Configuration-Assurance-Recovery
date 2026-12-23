@@ -15,10 +15,11 @@ Le projet ne se limite pas à la création d’un site Web. **Le cœur du travai
 
 La solution assemble deux catégories de composants :
 
-- **Outil externe de sauvegarde : Oxidized.** Ce logiciel open source indépendant collecte périodiquement les configurations des équipements pris en charge et enregistre les versions dans un dépôt Git.
-- **Développement réalisé dans le cadre du projet : NCA-R.** Les modules Python lisent les versions sauvegardées, analysent les configurations, vérifient des règles de conformité, exécutent un audit ciblé, comparent les versions, rapprochent les informations de topologie et préparent une récupération assistée.
+- **Ansible** se connecte aux équipements Cisco par SSH, sauvegarde le `running-config` et collecte `show snmp user`.
+- **Python / NCA-R** orchestre les sauvegardes, vérifie les résultats par équipement, calcule SHA-256, alimente l’audit et exécute les règles de conformité et de comparaison.
+- **Git local privé** conserve les versions de configuration lorsqu’elles changent. Le dépôt se trouve dans `data/` sur le serveur et n’est jamais envoyé vers GitHub.
 
-Oxidized n’est donc ni le projet développé ni un module réécrit par NCA-R. Il est intégré comme source de sauvegardes et d’historique. Cette distinction doit être conservée dans le mémoire et pendant la soutenance.
+Ansible est le collecteur, Python est le moteur de traitement et Git conserve l’historique.
 
 ## 2. Problématique
 
@@ -38,7 +39,7 @@ Mettre en place une chaîne technique cohérente qui facilite la sauvegarde, le 
 
 ### 3.2 Objectifs spécifiques
 
-1. **Centraliser les sauvegardes et l’historique.** Utiliser Oxidized pour collecter les configurations via SSH selon sa planification, puis les conserver dans Git afin de retrouver les versions antérieures.
+1. **Centraliser les sauvegardes et l’historique.** Utiliser Ansible pour collecter les configurations via SSH, puis Python et Git local pour conserver les versions antérieures.
 2. **Définir l’état réseau attendu.** Décrire les équipements, les interfaces et certains paramètres attendus dans un fichier Network Intent au format JSON.
 3. **Automatiser les contrôles de conformité.** Lire un snapshot sauvegardé, analyser la configuration Cisco IOS et vérifier les règles NET-004, NET-005 et NET-006.
 4. **Réaliser un audit de sécurité ciblé.** Analyser des configurations IOS fournies au moteur Python et signaler certains paramètres à risque ou nécessitant une vérification manuelle.
@@ -53,22 +54,25 @@ Mettre en place une chaîne technique cohérente qui facilite la sauvegarde, le 
 | Élément | Nature | Responsabilité |
 |---|---|---|
 | NCA-R | Développement du projet | Analyse, conformité, audit, comparaison, inventaire, rapprochement et assistance à la récupération |
-| Oxidized | Outil open source externe | Connexion SSH et collecte périodique des configurations compatibles |
-| Git | Outil externe utilisé par Oxidized | Historique et versions des snapshots |
+| Ansible | Collecteur piloté par NCA-R | Connexion SSH, backup du running-config et collecte de preuves CLI |
+| Python / NCA-R | Développement du projet | Orchestration, vérification par hôte, SHA-256, audit et rapports |
+| Git local privé | Historique géré par Python | Versions et derniers changements des configurations |
 | GNS3 | Outil externe de laboratoire | Fourniture des informations de projets, nœuds, ports et liens |
 | Python | Langage principal du développement | Moteurs, règles, parsers, rapports, intégrations et logique métier |
 | FastAPI / Uvicorn | Couche applicative secondaire | Exposition de certaines fonctions NCA-R par API |
 | HTML / CSS / JavaScript / Jinja2 | Interface secondaire | Affichage et interaction avec les fonctions exposées |
 
-**NCA-R n’effectue pas lui-même une collecte SSH en direct.** Le connecteur publié lit le dépôt Git d’Oxidized. Le fait qu’un équipement soit présent dans l’inventaire Oxidized ne garantit pas que sa dernière collecte a réussi.
+**Ansible effectue la collecte SSH.** Python vérifie les fichiers générés pour chaque équipement. Une sauvegarde réussie sur R1 est conservée même si SW1 est inaccessible ; l’état de chaque appareil est suivi séparément.
 
 ## 5. Fonctionnement général de la solution
 
 ~~~mermaid
 flowchart TD
     DEV["Routeurs et commutateurs Cisco du laboratoire"]
-    OX["Oxidized — outil externe<br/>collecte SSH planifiée"]
-    GIT[("Dépôt Git des configurations")]
+    ANS["Ansible — collecte Cisco IOS<br/>SSH / running-config / show snmp user"]
+    STAGE[("Staging temporaire privé")]
+    PY["Python Backup Manager<br/>contrôle / SHA-256 / état"]
+    GIT[("Git local privé des configurations")]
     INTENT["Network Intent JSON<br/>état attendu"]
     GNS["GNS3 API<br/>topologie du laboratoire"]
 
@@ -77,15 +81,16 @@ flowchart TD
     AUD["Python — Security Audit<br/>contrôles IOS ciblés"]
     DIFF["Python — comparaison<br/>masquage de secrets"]
     REC["Python — Recovery Assistant<br/>diff inversé et plan de revue"]
-    INV["Python — inventaire et rapprochement<br/>Intent / mapping / GNS3 / Oxidized"]
+    INV["Python — inventaire et rapprochement<br/>Intent / mapping / GNS3 / Ansible"]
     REPORTS[("Rapports JSON / Markdown<br/>et métadonnées de traçabilité")]
 
     API["API FastAPI — accès secondaire"]
     UI["Interface Web — visualisation secondaire"]
 
-    DEV --> OX --> GIT
+    DEV --> ANS --> STAGE --> PY --> GIT
     GIT --> CFG
     GIT --> VAL
+    STAGE --> AUD
     INTENT --> VAL
     GIT --> DIFF
     CFG --> REC
@@ -103,19 +108,19 @@ flowchart TD
     API --> UI
 ~~~
 
-Le schéma représente les responsabilités logiques. Il ne signifie pas que tous les modules sont exécutés simultanément ni que toutes les sources sont automatiquement reliées entre elles. En particulier, le moteur Security Audit lit des fichiers placés dans son répertoire d’entrée ; dans la version actuelle, il ne récupère pas automatiquement les snapshots Oxidized.
+Le schéma représente les responsabilités logiques. Le Backup Manager transmet à Security Audit les configurations et les sorties `show snmp user` obtenues pendant la dernière collecte. Les échecs d’un équipement ne sont pas remplacés par une ancienne configuration.
 
 ### 5.1 Collecte et historisation des configurations
 
-Oxidized est configuré comme service indépendant. Dans l’environnement Debian inventorié le 22 décembre 2026, les paramètres observés comprenaient un intervalle de 3600 secondes, une source CSV, une entrée SSH et une sortie Git. Les chemins et identifiants réels restent dans la configuration locale du serveur.
+Le playbook `ansible/playbooks/backup.yml` utilise `cisco.ios.ios_config` avec `backup: true` pour sauvegarder le `running-config` et `cisco.ios.ios_command` pour collecter `show snmp user`. Le script `scripts/backup.py` crée un dossier de staging neuf à chaque exécution, vérifie chaque fichier, calcule SHA-256 et copie les sauvegardes réussies vers le dépôt Git local privé.
 
-Le rôle de cette étape est de créer une référence historique. Git permet de connaître les révisions et les changements sauvegardés. Une version sauvegardée n’est toutefois pas une lecture en direct de l’équipement.
+Git crée un commit uniquement lorsqu’une configuration change. `last_success_at` suit la dernière sauvegarde réussie, tandis que `last_change_at` suit le dernier changement réel. La planification périodique n’est pas encore activée : le Backup Manager se lance manuellement.
 
 ### 5.2 Network Intent et contrôle de conformité
 
 Le fichier public intent/network_intent.example.json donne un modèle de description de l’état attendu. Pour le laboratoire réel, une copie locale intent/network_intent.json est adaptée aux équipements et interfaces étudiés. Ce fichier actif n’est pas publié.
 
-Le moteur validation/engine/validator.py lit l’Intent, récupère un snapshot via le connecteur Git Oxidized, analyse les sections Cisco IOS et exécute les règles disponibles :
+Le moteur validation/engine/validator.py lit l’Intent, récupère un snapshot via `validation/sources/local_git.py`, analyse les sections Cisco IOS et exécute les règles disponibles :
 
 | Règle | Contrôle |
 |---|---|
@@ -143,11 +148,11 @@ Le fichier audit/security_audit.py contient un moteur Python qui lit les fichier
 - journalisation ;
 - présence et application de listes de contrôle d’accès (ACL).
 
-L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Les configurations sont fournies dans `audit/input/` ; le contrôle SNMPv3 exige en complément la sortie de `show snmp user` enregistrée dans `audit/evidence/<device>.show-snmp-user.txt`, car `running-config` ne suffit pas à confirmer les utilisateurs SNMPv3. Le moteur ne se connecte pas directement aux équipements et n’importe pas automatiquement les sauvegardes Oxidized dans sa version actuelle. Huit tests unitaires ciblés couvrent actuellement SNMPv3, les comptes locaux et AAA (`python3 -m unittest discover -s audit/tests -v`).
+L’audit est ciblé et limité aux éléments analysés. Il ne prouve pas la sécurité complète d’un équipement. Le Backup Manager fournit automatiquement les configurations et les sorties `show snmp user` à Security Audit après une collecte Ansible réussie. Le moteur d’audit reste hors ligne et ne se connecte pas directement aux équipements. Huit tests unitaires ciblés couvrent SNMPv3, les comptes locaux et AAA (`python3 -m unittest discover -s audit/tests -v`).
 
 ### 5.4 Historique et comparaison des configurations
 
-Le service nca_platform/services/configuration.py associe un identifiant logique d’équipement à un nœud Oxidized grâce au mapping local. Il consulte le dépôt Git pour afficher les versions et les métadonnées de changement.
+Le service nca_platform/services/configuration.py associe l’identifiant logique à l’hôte Ansible (par défaut le même identifiant) et consulte le dépôt Git local privé pour afficher les versions et les métadonnées de changement.
 
 Le service nca_platform/services/configuration_diff.py compare deux révisions d’un même équipement. Avant de produire le diff, il applique des motifs de masquage à certaines valeurs sensibles reconnues : communautés SNMP, mots de passe, secrets, clés pré-partagées et blocs de clés privées, entre autres. Le diff est limité en taille et en nombre de lignes.
 
@@ -177,8 +182,9 @@ Le terme « automatisé » doit être associé à un mécanisme précis et à so
 
 | Opération | Mécanisme | Déclenchement et limite |
 |---|---|---|
-| Collecte des configurations | Oxidized, externe à NCA-R | Planifiée par le service Oxidized ; intervalle observé de 3600 s dans le laboratoire |
-| Historisation | Git utilisé par Oxidized | Enregistrement d’une nouvelle version lorsqu’une collecte produit un changement |
+| Collecte des configurations | Ansible, piloté par `scripts/backup.py` | Lancement manuel du playbook ; résultat suivi par appareil |
+| Historisation | Git local privé | Nouveau commit uniquement si le contenu change |
+| Santé des sauvegardes | Python Backup Manager | `last_success_at` comparé au seuil YAML `stale_after_minutes` |
 | Contrôle NET-004/005/006 | Python, Validator + parser IOS | Sur demande CLI ou via l’endpoint d’exécution Assurance |
 | Audit de sécurité IOS | Python, Security Audit | Lancement CLI sur des fichiers déposés dans audit/input/ |
 | Comparaison des versions | Python, Configuration Diff | Sur demande pour deux révisions disponibles |
@@ -188,7 +194,7 @@ Le terme « automatisé » doit être associé à un mécanisme précis et à so
 | Plan de récupération | Python, Recovery Assistant | Généré à la demande à partir de deux fichiers |
 | Affichage | API / interface Web | Consultation par l’utilisateur ; couche non indispensable aux moteurs CLI |
 
-Il n’y a pas, dans la version recensée, de planificateur NCA-R global qui exécute périodiquement tous les audits et validations. L’ordonnancement de collecte observé appartient à Oxidized. Ansible, ses playbooks et un déploiement automatique sur les équipements ne font pas partie des composants confirmés.
+Il n’y a pas encore de timer systemd actif. La collecte se lance manuellement avec `python scripts/backup.py`. Un timer systemd pourra être ajouté après validation du scénario manuel. Le playbook reste en lecture seule et le Recovery Assistant ne déploie rien.
 
 ## 7. Organisation du code et rôle des fichiers
 
@@ -220,7 +226,10 @@ Il n’y a pas, dans la version recensée, de planificateur NCA-R global qui ex�
 | validation/rules/net_004_trunk_mode.py | Contrôle NET-004 : mode Trunk |
 | validation/rules/net_005_trunk_allowed_vlans.py | Contrôle NET-005 : VLAN autorisés |
 | validation/rules/net_006_native_vlan.py | Contrôle NET-006 : Native VLAN |
-| validation/sources/oxidized_git.py | Connecteur en lecture du dépôt Git Oxidized : révision, liste des nœuds, snapshots et dernier changement |
+| validation/sources/local_git.py | Connecteur en lecture du dépôt Git local privé : révision, liste des appareils, snapshots et dernier changement |
+| scripts/backup.py | Lance Ansible, vérifie les backups par appareil, calcule les empreintes et met à jour l’historique Git privé |
+| ansible/playbooks/backup.yml | Sauvegarde le running-config et collecte la sortie show snmp user en lecture seule |
+| config/policy.yml | Seuils de fraîcheur, timeouts, VLAN attendus et politique de sécurité |
 | validation/tests/ | Package réservé aux tests ; aucun fichier de test unitaire réel n’a été recensé dans la branche actuelle |
 
 ### 7.4 Assistance à la récupération Python
@@ -249,7 +258,7 @@ Il n’y a pas, dans la version recensée, de planificateur NCA-R global qui ex�
 
 ### 7.6 Interface secondaire : templates, CSS et JavaScript
 
-L’interface est une couche de présentation. Elle ne remplace ni Oxidized ni les moteurs Python.
+L’interface est une couche de présentation. Elle ne remplace ni Ansible ni les moteurs Python.
 
 **Templates HTML / Jinja2**
 
@@ -301,12 +310,13 @@ L’interface est une couche de présentation. Elle ne remplace ni Oxidized ni l
 | Python 3.11 | Moteurs d’analyse, contrôle, comparaison et récupération |
 | FastAPI / Uvicorn | API et exécution de l’application de consultation |
 | Jinja2 / HTML / CSS / JavaScript | Interface secondaire |
-| Oxidized 0.38.1 | Collecte externe des configurations dans le laboratoire inventorié |
-| Git | Versionnement des snapshots Oxidized |
+| Ansible Core 2.22.1 | Exécution du playbook sur le contrôleur |
+| cisco.ios 12.0.0 / ansible.netcommon 8.8.0 | Modules Cisco IOS et connexion network_cli |
+| Git | Historique local privé des configurations |
 | GNS3 API | Informations de topologie du laboratoire |
 | JSON | Network Intent, mapping et rapports structurés |
 
-Le fichier requirements.txt contient actuellement les dépendances Python suivantes : FastAPI 0.168.3, Uvicorn 0.58.0 et Jinja2 3.1.6. Oxidized/Ruby, Git et GNS3 sont des composants externes.
+Le fichier `requirements.txt` contient FastAPI, Uvicorn, Jinja2 et PyYAML. Ansible est installé séparément dans un environnement de contrôle Python 3.13 ; les collections sont définies dans `ansible/requirements.yml`. Git et GNS3 sont des outils externes.
 
 ## 9. Démarrage et exécution des fonctions principales
 
@@ -325,7 +335,7 @@ python -m pip install -r requirements.txt
 cp intent/network_intent.example.json intent/network_intent.json
 ~~~
 
-Adapter le fichier local Network Intent au laboratoire. Configurer également le mapping local et l’accès en lecture au dépôt Git Oxidized lorsque les fonctions correspondantes sont utilisées. Les valeurs réelles ne doivent jamais être publiées.
+Adapter le fichier local Network Intent au laboratoire, l’inventaire Ansible `ansible/inventory/lab.yml`, le fichier Vault chiffré et le mapping GNS3 local. Les valeurs réelles ne doivent jamais être publiées.
 
 ### 9.2 Exécuter la validation de conformité
 
@@ -334,7 +344,7 @@ source .venv/bin/activate
 python -m validation.engine.validator
 ~~~
 
-Préconditions : Intent local présent, mapping cohérent, dépôt Oxidized accessible et snapshots disponibles pour les équipements ciblés.
+Préconditions : Intent local présent, mapping cohérent, inventaire Ansible/Vault valide, accès SSH opérationnel et dépôt Git local initialisé par le Backup Manager.
 
 ### 9.3 Exécuter l’audit de sécurité
 
@@ -360,7 +370,7 @@ L’outil attend un nom d’équipement ainsi que des chemins de fichiers baseli
 uvicorn nca_platform.main:app --host 127.0.0.1 --port 8000
 ~~~
 
-L’application doit être démarrée séparément d’Oxidized. La disponibilité d’une page Web n’est pas une preuve que la collecte, la validation ou la restauration fonctionne.
+L’application Web est indépendante du Backup Manager. La disponibilité d’une page Web n’est pas une preuve que la collecte Ansible, la validation ou la restauration fonctionne.
 
 ## 10. Méthodologie adaptée au mémoire pratique BTS ASRI
 
@@ -372,7 +382,7 @@ Les détails et le plan de rédaction sont dans [docs/METHODOLOGIE_MEMOIRE.md](d
 
 1. Présenter le laboratoire et l’inventaire des équipements ciblés.
 2. Vérifier la connectivité réelle vers chaque équipement.
-3. Montrer le service Oxidized et vérifier une collecte réussie ainsi que la présence d’une version Git.
+3. Exécuter `python scripts/backup.py`, vérifier les statuts par appareil et montrer un commit Git local.
 4. Présenter le Network Intent qui définit les paramètres attendus.
 5. Exécuter la validation NET-004/005/006 et expliquer les résultats PASS, FAIL ou MANUAL_REVIEW.
 6. Exécuter l’audit de sécurité sur une configuration IOS de test et expliquer les contrôles.
@@ -385,8 +395,8 @@ Les détails et le plan de rédaction sont dans [docs/METHODOLOGIE_MEMOIRE.md](d
 
 Les limites suivantes doivent être prises en compte dans le mémoire et avant une démonstration finale :
 
-- Oxidized effectue la collecte ; NCA-R lit ses snapshots. La disponibilité et le succès de collecte doivent être vérifiés par équipement.
-- Le moteur Security Audit lit audit/input/ et n’est pas encore automatiquement alimenté par le connecteur Oxidized.
+- Ansible effectue la collecte ; le Backup Manager Python enregistre les configurations et les preuves dans les répertoires locaux privés.
+- La planification périodique systemd et les tests sur les trois équipements réels restent à réaliser.
 - La politique VLAN de l’audit utilise actuellement une constante qui diffère de la liste de l’exemple Network Intent ; cette divergence doit être harmonisée avant de comparer les deux résultats comme une politique unique.
 - Les règles NET-004/005/006 ne couvrent qu’un sous-ensemble des paramètres réseau.
 - L’audit de sécurité est ciblé et ne remplace pas un audit exhaustif.

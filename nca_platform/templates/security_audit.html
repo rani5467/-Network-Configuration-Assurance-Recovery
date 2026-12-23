@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NCA-R | Security Audit</title>
+  <link rel="stylesheet" href="/static/css/devices.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/nca-light.css">
+  <script src="/static/js/security_audit.js" defer></script>
+</head>
+<body>
+{% set active_page = "security-audit" %}
+{% include "_sidebar.html" %}
+
+<main class="app-page security-audit-app">
+  <header class="page-header">
+    <div>
+      <div class="breadcrumb">CONFIGURATION / SECURITY AUDIT</div>
+      <h1>Cisco security audit</h1>
+      <p class="page-subtitle">Review security checks generated after Ansible configuration collection. This audit reads saved snapshots and does not change devices.</p>
+    </div>
+    <div class="page-actions">
+      <span id="security-audit-status" class="inline-status">Loading audit reports…</span>
+      <button id="refresh-security-audit" class="button button-secondary" type="button">Refresh reports</button>
+      <a class="button button-secondary" href="/backups">Open backup operations</a>
+    </div>
+  </header>
+
+  <section class="assurance-context">
+    <div><span>INPUT</span><strong>Ansible-collected Cisco configuration</strong></div>
+    <div><span>EXECUTION</span><strong>Offline configuration audit</strong></div>
+    <div><span>REPORT STORAGE</span><strong>Private JSON + Markdown files</strong></div>
+    <div><span>IMPORTANT</span><strong>Findings may require live verification</strong></div>
+  </section>
+
+  <section class="compact-metrics security-audit-metrics">
+    <div><span>Devices audited</span><strong id="security-audit-devices">—</strong></div>
+    <div><span>PASS</span><strong id="security-audit-pass">—</strong></div>
+    <div><span>FAIL</span><strong id="security-audit-fail">—</strong></div>
+    <div><span>Manual review</span><strong id="security-audit-review">—</strong></div>
+  </section>
+
+  <section class="work-panel">
+    <div class="panel-heading">
+      <div>
+        <span class="section-kicker">LATEST SECURITY AUDIT</span>
+        <h2 id="security-audit-run-title">No security audit report found</h2>
+        <p id="security-audit-run-meta">Run a Backup operation to collect configurations and generate a security audit.</p>
+      </div>
+      <span id="security-audit-run-state" class="state state-muted">NOT RUN</span>
+    </div>
+    <div class="security-audit-device-grid" id="security-audit-device-grid">
+      <div class="empty-note">Security audit results will appear here after a backup run.</div>
+    </div>
+  </section>
+
+  <section class="work-panel security-findings-panel">
+    <div class="panel-heading inventory-panel-heading">
+      <div>
+        <span class="section-kicker">DEVICE FINDINGS</span>
+        <h2 id="security-findings-title">Select a device</h2>
+        <p id="security-findings-subtitle">Choose an audited device above to inspect individual rule results.</p>
+      </div>
+      <div class="inventory-controls">
+        <label class="filter-control">
+          <span>Rule status</span>
+          <select id="security-audit-filter">
+            <option value="all">All checks</option>
+            <option value="FAIL">Failed</option>
+            <option value="MANUAL_REVIEW">Manual review</option>
+            <option value="PASS">Passed</option>
+            <option value="NOT_APPLICABLE">Not applicable</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="data-table-wrap">
+      <table class="operations-table">
+        <thead>
+          <tr><th>RULE</th><th>STATUS</th><th>DETAIL / EVIDENCE</th></tr>
+        </thead>
+        <tbody id="security-audit-checks">
+          <tr><td colspan="3" class="empty-cell">No device selected.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="work-panel">
+    <div class="panel-heading">
+      <div>
+        <span class="section-kicker">AUDIT TRAIL</span>
+        <h2>Previous audit runs</h2>
+        <p>Reports are created by the Security Audit step after each Ansible backup run.</p>
+      </div>
+      <button id="refresh-security-audit-history" class="button button-secondary" type="button">Refresh history</button>
+    </div>
+    <div class="data-table-wrap">
+      <table class="operations-table">
+        <thead><tr><th>RUN</th><th>DATE</th><th>DEVICES</th><th>PASS</th><th>FAIL</th><th>REVIEW</th><th></th></tr></thead>
+        <tbody id="security-audit-history">
+          <tr><td colspan="7" class="empty-cell">Loading audit history…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="security-audit-disclaimer">
+    Audit results are based on saved configuration snapshots and any separately captured evidence provided to the audit engine. They do not prove current operational state. A PASS applies only to the listed checks; MANUAL_REVIEW requires administrator assessment. Security Audit is separate from Configuration Assurance (NET-004 / NET-005 / NET-006).
+  </p>
+
+  <footer class="app-footer">
+    <span>NCA-R · Cisco Security Audit</span>
+    <span id="security-audit-updated">Last update: not recorded</span>
+  </footer>
+</main>
+</body>
+</html>

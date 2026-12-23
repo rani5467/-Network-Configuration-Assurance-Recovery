@@ -268,11 +268,9 @@ function showNodeDetails(node) {
     addDetailRow(device, "Platform", node.platform);
     addDetailRow(device, "Management IP", node.management_ip);
     addDetailRow(device, "GNS3 Runtime", node.gns3_runtime);
-    addDetailRow(
-        device,
-        "Oxidized",
-        node.oxidized_managed ? "Managed" : "Not managed"
-    );
+    addDetailRow(device, "Ansible backup", node.backup_status || "UNKNOWN");
+    addDetailRow(device, "Backup freshness", node.backup_freshness || "UNKNOWN");
+    addDetailRow(device, "Saved versions", node.backup_version_count ?? 0);
 
     const portSection = addDetailSection(
         content,

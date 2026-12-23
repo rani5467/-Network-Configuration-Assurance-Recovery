@@ -1,16 +1,17 @@
 import json
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+from nca_platform.services.configuration import (
+    load_configuration_inventory,
+)
 from nca_platform.services.dashboard import load_latest_report
 from nca_platform.services.topology_view import load_topology_view
-from validation.sources.oxidized_git import OxidizedGitSource
 
 
 ROOT = Path(__file__).resolve().parents[2]
-INTENT_FILE = ROOT / "intent/network_intent.json"
-MAPPING_FILE = ROOT / "nca_platform/config/device_mapping.local.json"
+INTENT_FILE = ROOT / "intent" / "network_intent.json"
+MAPPING_FILE = ROOT / "nca_platform" / "config" / "device_mapping.local.json"
 
 SAFE_RESULT_FIELDS = (
     "rule",
@@ -29,8 +30,8 @@ SAFE_RESULT_FIELDS = (
 
 
 def load_inventory_data(topology=None):
-    intent = json.loads(INTENT_FILE.read_text())
-    mapping = json.loads(MAPPING_FILE.read_text())
+    intent = json.loads(INTENT_FILE.read_text(encoding="utf-8"))
+    mapping = json.loads(MAPPING_FILE.read_text(encoding="utf-8"))
 
     if topology is None:
         topology = load_topology_view()
@@ -46,35 +47,18 @@ def load_inventory_data(topology=None):
     except (OSError, ValueError):
         report_path, report = None, None
 
+    configuration_inventory = load_configuration_inventory()
+    backups_by_device = {
+        item["device_id"]: item
+        for item in configuration_inventory["devices"]
+    }
+
     results = report.get("results", []) if report else []
-    revision = None
-    oxidized_devices = set()
-    oxidized_changes = {}
-    oxidized_state = "AVAILABLE"
-
-    try:
-        source = OxidizedGitSource()
-        revision = source.head()
-        oxidized_devices = set(source.list_devices(revision))
-
-        for device in mapping["devices"]:
-            name = device.get("oxidized_node_name")
-            if name and name in oxidized_devices:
-                try:
-                    oxidized_changes[name] = source.latest_change(
-                        name, revision
-                    )
-                except (RuntimeError, subprocess.SubprocessError):
-                    oxidized_changes[name] = None
-
-    except (OSError, RuntimeError, subprocess.SubprocessError):
-        oxidized_state = "UNAVAILABLE"
-
     devices = []
 
     for identity in mapping["devices"]:
         device_id = identity["intent_id"]
-        gns3_name = identity["gns3_node_name"]
+        gns3_name = identity.get("gns3_node_name", device_id)
         node = nodes.get(device_id, {})
 
         expected = next(
@@ -94,10 +78,7 @@ def load_inventory_data(topology=None):
         ]
 
         counts = {
-            status: sum(
-                result.get("status") == status
-                for result in device_results
-            )
+            status: sum(result.get("status") == status for result in device_results)
             for status in (
                 "PASS", "FAIL", "MANUAL_REVIEW",
                 "UNKNOWN", "UNSUPPORTED", "NOT_APPLICABLE"
@@ -108,29 +89,25 @@ def load_inventory_data(topology=None):
             audit_status = "NOT_AUDITED"
         elif counts["FAIL"]:
             audit_status = "ATTENTION_REQUIRED"
-        elif any(counts[s] for s in (
-            "MANUAL_REVIEW", "UNKNOWN", "UNSUPPORTED"
-        )):
+        elif any(counts[s] for s in ("MANUAL_REVIEW", "UNKNOWN", "UNSUPPORTED")):
             audit_status = "REVIEW_REQUIRED"
         else:
             audit_status = "PASS_WITHIN_SCOPE"
 
-        oxidized_name = identity.get("oxidized_node_name")
-
-        if not oxidized_name:
+        backup_info = backups_by_device.get(device_id)
+        if backup_info is None:
             backup = {"status": "NOT_APPLICABLE"}
-        elif oxidized_state == "UNAVAILABLE":
-            backup = {"status": "UNKNOWN"}
-        elif oxidized_name not in oxidized_devices:
-            backup = {"status": "MISSING"}
-        elif oxidized_changes.get(oxidized_name) is None:
-            backup = {"status": "UNKNOWN"}
+            inventory_hostname = None
         else:
             backup = {
-                "status": "AVAILABLE",
-                "revision": revision,
-                "latest_change": oxidized_changes[oxidized_name],
+                "status": backup_info["backup_status"],
+                "freshness": backup_info["freshness"],
+                "last_success_at": backup_info.get("last_success_at"),
+                "last_change_at": backup_info.get("last_change_at"),
+                "version_count": backup_info.get("version_count", 0),
+                "snmp_evidence": backup_info.get("snmp_evidence", "UNKNOWN"),
             }
+            inventory_hostname = backup_info["inventory_hostname"]
 
         safe_results = [
             {key: result[key] for key in SAFE_RESULT_FIELDS if key in result}
@@ -138,10 +115,7 @@ def load_inventory_data(topology=None):
         ]
 
         ports = node.get("ports", [])
-        linked_ports = sum(
-            bool(port.get("connected_in_gns3"))
-            for port in ports
-        )
+        linked_ports = sum(bool(port.get("connected_in_gns3")) for port in ports)
 
         connected_links = [
             link for link in topology.get("links", [])
@@ -167,7 +141,7 @@ def load_inventory_data(topology=None):
                 "linked_ports": linked_ports,
             },
             "configuration": {
-                "oxidized_node": oxidized_name,
+                "inventory_hostname": inventory_hostname,
                 "backup": backup,
             },
             "assurance": {
@@ -182,35 +156,27 @@ def load_inventory_data(topology=None):
 
     summary = {
         "total_devices": len(devices),
-        "network_devices": sum(
-            d["kind"] == "managed_network_device" for d in devices
-        ),
-        "infrastructure_servers": sum(
-            d["kind"] == "management_server" for d in devices
-        ),
+        "network_devices": sum(d["kind"] == "managed_network_device" for d in devices),
+        "infrastructure_servers": sum(d["kind"] == "management_server" for d in devices),
         "discovered_devices": sum(d["gns3"]["discovered"] for d in devices),
-        "backups_available": sum(
-            d["configuration"]["backup"]["status"] == "AVAILABLE"
-            for d in devices
-        ),
+        "backups_available": configuration_inventory["summary"]["backups_available"],
+        "backups_missing": configuration_inventory["summary"]["backups_missing"],
+        "backups_stale": configuration_inventory["summary"]["backups_stale"],
         "devices_requiring_attention": sum(
-            d["assurance"]["status"] == "ATTENTION_REQUIRED"
-            for d in devices
+            d["assurance"]["status"] == "ATTENTION_REQUIRED" for d in devices
         ),
     }
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "sources": {
             "intent": "NETWORK_INTENT",
             "discovery": topology.get("source"),
-            "configuration": "OXIDIZED_GIT",
-            "oxidized_revision": revision,
+            "configuration": "ANSIBLE_LOCAL_GIT",
+            "configuration_revision": configuration_inventory.get("repository_revision"),
             "validation_report": report_path.name if report_path else None,
-            "validation_generated_at": (
-                report.get("generated_at") if report else None
-            ),
+            "validation_generated_at": report.get("generated_at") if report else None,
         },
         "summary": summary,
         "devices": devices,

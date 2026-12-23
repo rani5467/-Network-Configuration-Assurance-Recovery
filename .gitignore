@@ -20,7 +20,6 @@ htmlcov/
 *.p12
 *.pfx
 known_hosts
-router.db
 *.pcap
 
 # Local application configuration
@@ -67,3 +66,12 @@ Thumbs.db
 logs/
 /intent/network_intent.json
 /nca_platform/config/device_mapping.local.json
+
+# Ansible private inventory and credentials
+/ansible/inventory/lab.yml
+/ansible/inventory/group_vars/vault.yml
+/ansible/vault-password.txt
+/ansible/known_hosts
+
+# Private backup runtime data (local Git repository, snapshots and evidence)
+/data/

@@ -2,9 +2,10 @@ import difflib
 import re
 
 from nca_platform.services.configuration import (
-    _git,
+    ConfigurationError,
     _resolve_device,
 )
+from validation.sources.local_git import LocalGitError, LocalGitSource
 
 
 REDACTED = "<SECRET-REDACTED>"
@@ -130,34 +131,21 @@ def compare_configuration_versions(
         if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
             raise ValueError("Invalid commit identifier.")
 
-    valid_commits = set(
-        _git(
-            "log",
-            "--format=%H",
-            "HEAD",
-            "--",
-            device,
-        ).stdout.splitlines()
-    )
-
-    if from_commit not in valid_commits:
-        raise ValueError("The selected base version is not valid for this device.")
-
-    if to_commit not in valid_commits:
-        raise ValueError("The selected target version is not valid for this device.")
-
     if from_commit == to_commit:
         raise ValueError("Select two different configuration versions.")
 
-    original = _git(
-        "show",
-        f"{from_commit}:{device}",
-    ).stdout
+    try:
+        source = LocalGitSource()
+        valid_commits = set(source.list_version_commits(device))
+        if from_commit not in valid_commits:
+            raise ValueError("The selected base version is not valid for this device.")
+        if to_commit not in valid_commits:
+            raise ValueError("The selected target version is not valid for this device.")
 
-    updated = _git(
-        "show",
-        f"{to_commit}:{device}",
-    ).stdout
+        original = source.read_config(device, from_commit)
+        updated = source.read_config(device, to_commit)
+    except LocalGitError as error:
+        raise ConfigurationError("Unable to read configuration versions.") from error
 
     if len(original.encode("utf-8")) > MAX_CONFIG_SIZE:
         raise ValueError("Base configuration exceeds the comparison size limit.")
@@ -198,7 +186,7 @@ def compare_configuration_versions(
 
     return {
         "device_id": device_id,
-        "oxidized_node": device,
+        "inventory_hostname": device,
         "from_version": {
             "commit": from_commit,
             "short_commit": from_commit[:12],

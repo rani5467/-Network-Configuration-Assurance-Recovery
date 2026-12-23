@@ -1,225 +1,182 @@
-# Architecture technique de la solution NCA-R
+# Architecture technique de NCA-R — Ansible, Python et Git local
 
-## 1. Positionnement technique et académique
+**Périmètre :** laboratoire de deux ou trois équipements Cisco IOS/IOSv.
+**Statut :** intégration logicielle en cours ; validation SSH réelle encore requise.
 
-L’intitulé académique proposé est :
+## 1. Objectif
 
-**Conception et mise en œuvre d’une solution intégrée d’automatisation de la sauvegarde, du contrôle de conformité et de l’audit de sécurité des configurations réseau, avec assistance à la restauration.**
+NCA-R doit permettre de sauvegarder les configurations Cisco, montrer les changements et auditer les configurations. Le périmètre initial est volontairement limité à deux ou trois appareils Cisco.
 
-NCA-R est le nom technique du prototype. Le cœur du projet est constitué des traitements réseau et des modules Python : lecture de snapshots, validation, audit, comparaison, inventaire, rapprochement et récupération assistée.
+- Ansible collecte les configurations via SSH.
+- Python vérifie les résultats, suit la santé des sauvegardes et lance les audits.
+- Git local privé conserve l’historique des fichiers.
+- L’interface Web affiche les résultats, mais n’est pas le moteur de collecte.
 
-L’API FastAPI et l’interface Web sont une couche secondaire. Elles présentent certains résultats et facilitent l’interaction avec les fonctions du projet, mais la finalité du travail ne se réduit pas à la réalisation d’un site.
+## 2. Composants retenus
 
-### Responsabilités séparées
+| Composant | Responsabilité |
+|---|---|
+| Ansible Core | Exécution des playbooks et connexions réseau |
+| Collection cisco.ios | Modules ios_config et ios_command |
+| Collection ansible.netcommon | Plugin network_cli sur SSH |
+| Python / NCA-R | Orchestration, intégrité SHA-256, état des backups, audit et rapports |
+| Git local privé | Historique des configurations |
+| FastAPI / Jinja2 | API et interface de consultation ; main.py assemble des routeurs séparés par domaine dans nca_platform/api/routers/ |
+| GNS3 | Laboratoire et topologie facultatifs |
 
-- **Équipements réseau :** source des configurations.
-- **Oxidized :** outil indépendant qui effectue la collecte périodique et enregistre les configurations.
-- **Git :** historisation des snapshots produits par Oxidized.
-- **Network Intent :** description locale et déclarative de l’état attendu.
-- **NCA-R / Python :** moteur d’analyse, conformité, audit ciblé, comparaison et récupération assistée.
-- **GNS3 :** source externe des métadonnées de topologie du laboratoire.
-- **API / Web :** accès et présentation facultatifs des traitements NCA-R.
+Aucune base de données, Redis, microservice, Ansible Automation Platform, framework SSH Python ou prise en charge multi-vendeur n’est nécessaire.
 
-## 2. Architecture fonctionnelle
+FastAPI est organisé par domaines : System/Dashboard, Topology, Devices, Configuration, Backups, Security Audit et Assurance. Les chemins HTTP existants sont conservés ; les routeurs partagent les templates et le contrôle same-origin via nca_platform/api/dependencies.py.
+
+## 3. Flux fonctionnel
 
 ~~~mermaid
-flowchart TB
-  subgraph NET["Équipements du laboratoire"]
-    R["Routeurs Cisco"]
-    S["Commutateurs Cisco"]
-  end
+flowchart TD
+    DEV["R1 / SW1 / SW2"]
+    ANS["Ansible network_cli / SSH"]
+    CFG["ios_config backup:true"]
+    SNMP["ios_command: show snmp user"]
+    STAGE[("Staging privé par exécution")]
+    PY["Python Backup Manager"]
+    GIT[("Git local privé")]
+    STATE[("backup-state.json")]
+    AUD["Security Audit"]
+    VAL["Network Compliance"]
+    DIFF["Configuration Diff"]
+    UI["API / page Backups"]
 
-  subgraph EXT["Outils externes"]
-    OX["Oxidized<br/>collecte périodique SSH"]
-    GIT[("Dépôt Git des snapshots")]
-    GNS["GNS3 Controller API"]
-  end
-
-  subgraph CORE["NCA-R — cœur applicatif développé"]
-    subgraph PY["Traitements Python"]
-      CM["Configuration / History"]
-      DIFF["Configuration Diff<br/>secret redaction"]
-      INT["Network Intent"]
-      VAL["Parser IOS + Validator<br/>NET-004 / 005 / 006"]
-      AUD["Security Audit<br/>analyse IOS ciblée"]
-      REC["Recovery Assistant<br/>SHA-256 + reverse diff + plan"]
-      INV["Inventory / Topology Reconciliation"]
-      REP[("Rapports et métadonnées")]
-    end
-    API["FastAPI — couche d'accès secondaire"]
-    UI["Jinja2 / HTML / CSS / JavaScript<br/>interface facultative"]
-  end
-
-  R --> OX
-  S --> OX
-  OX --> GIT
-  GIT --> CM
-  GIT --> VAL
-  INT --> VAL
-  GIT --> DIFF
-  CM --> REC
-  GIT --> REC
-  INT --> INV
-  GNS --> INV
-  GIT --> INV
-  VAL --> REP
-  AUD --> REP
-  REC --> REP
-  CM --> API
-  VAL --> API
-  INV --> API
-  REP --> API
-  API --> UI
+    DEV --> ANS
+    ANS --> CFG
+    ANS --> SNMP
+    CFG --> STAGE
+    SNMP --> STAGE
+    STAGE --> PY
+    PY --> GIT
+    PY --> STATE
+    STAGE --> AUD
+    GIT --> VAL
+    GIT --> DIFF
+    GIT --> UI
+    STATE --> UI
+    AUD --> UI
+    VAL --> UI
 ~~~
 
-Le schéma décrit des flux logiques. Il ne signifie pas que tous les moteurs sont exécutés par un même ordonnanceur. Les déclencheurs et les limites propres à chaque fonction sont décrits ci-dessous.
+1. Python valide l’inventaire Ansible et crée un staging neuf.
+2. Ansible collecte le running-config et la sortie show snmp user.
+3. Python contrôle le résultat séparément pour chaque appareil.
+4. Les fichiers non vides sont hachés et copiés dans les dossiers privés.
+5. Git crée un commit uniquement si le contenu de la configuration change.
+6. Security Audit traite les snapshots et preuves de l’exécution courante.
+7. Network Compliance et Configuration Diff lisent l’historique Git privé.
 
-## 3. Chaîne de sauvegarde externe
+## 4. Collecte Ansible
 
-### 3.1 Oxidized
+Le playbook ansible/playbooks/backup.yml utilise :
+- cisco.ios.ios_config avec backup: true pour sauvegarder le running-config sur le contrôleur ;
+- cisco.ios.ios_command pour exécuter show snmp user ;
+- des tâches locales pour enregistrer la preuve et protéger les permissions.
 
-Oxidized est installé et exploité séparément de NCA-R. Dans l’environnement Debian inspecté le 22 décembre 2026, les paramètres suivants ont été relevés :
+Le playbook ne contient aucune commande de configuration (lines, parents, src ou content) et ne pousse aucune configuration vers les routeurs. Les tâches traitant des contenus sensibles utilisent no_log.
 
-| Paramètre | Valeur observée |
-|---|---|
-| Oxidized | 0.38.1 |
-| oxidized-web | 0.19.0 |
-| Service | oxidized.service |
-| Compte système | oxidized |
-| Configuration | /var/lib/oxidized/config |
-| Inventaire | /var/lib/oxidized/router.db |
-| Dépôt Git | /var/lib/oxidized/repo.git |
-| Intervalle | 3600 secondes |
-| Input | SSH |
-| Source | CSV |
-| Output | Git |
-| Timeout / retries / threads | 20 s / 1 / 1 |
-| Web local | 127.0.0.1:8888 |
+Le groupe cisco_ios utilise network_cli, cisco.ios.ios, SSH port 22, les timeouts de connexion/commande et l’élévation enable si nécessaire.
 
-Ces informations décrivent un environnement de laboratoire, pas des paramètres obligatoires pour toute installation. L’inventaire réel, les mots de passe et la configuration complète restent locaux.
+## 5. Inventaire et identifiants
 
-La présence d’un nœud dans l’inventaire Oxidized ne prouve pas qu’une connexion SSH ou qu’une sauvegarde a réussi. Les connexions doivent être contrôlées séparément.
+Le modèle public est ansible/inventory/lab.example.yml. L’inventaire réel ansible/inventory/lab.yml est privé et ignoré par Git.
 
-### 3.2 Git des configurations
+Les identifiants logiques R1, SW1 et SW2 sont utilisés comme inventory_hostname. Cette convention simplifie la correspondance avec le Network Intent et les fichiers devices/R1.cfg, devices/SW1.cfg et devices/SW2.cfg.
 
-Oxidized enregistre les configurations dans un dépôt Git. Celui-ci permet de retrouver les révisions et l’historique de chaque équipement. Le connecteur validation/sources/oxidized_git.py utilise ce dépôt en lecture.
+Les identifiants sont placés dans ansible/inventory/group_vars/vault.yml et chiffrés avec Ansible Vault. Le modèle non chiffré est conservé sous ansible/examples/ et ne doit pas contenir de secrets réels.
 
-Un snapshot Git représente une configuration sauvegardée à un moment donné. Il ne prouve pas que l’équipement possède encore cette configuration en direct.
+## 6. Python Backup Manager
 
-## 4. Cœur Python NCA-R
+Le point d’entrée est scripts/backup.py. Il :
+- vérifie la présence d’ansible-inventory et ansible-playbook ;
+- valide le groupe cisco_ios ;
+- accepte --limit pour tester un seul appareil ;
+- crée un dossier de staging neuf pour chaque exécution ;
+- lance le playbook ;
+- vérifie chaque appareil indépendamment ;
+- calcule SHA-256 ;
+- met à jour backup-state.json ;
+- sauvegarde les preuves SNMP ;
+- alimente Security Audit avec les fichiers du run courant.
 
-### 4.1 Lecture des configurations et historique
+Un équipement inaccessible ne doit pas effacer les sauvegardes réussies des autres. Une ancienne configuration ne doit jamais être présentée comme résultat de la tentative courante.
 
-Le service nca_platform/services/configuration.py charge un mapping local pour associer un identifiant NCA-R à un nom de nœud Oxidized. Il appelle Git pour lire le HEAD, les fichiers des équipements, les versions et les derniers changements.
+## 7. Git local privé
 
-### 4.2 Comparaison et masquage
+Le dépôt local est data/config-history/. Il contient :
+- .git/ ;
+- devices/R1.cfg ;
+- devices/SW1.cfg ;
+- devices/SW2.cfg.
 
-Le service nca_platform/services/configuration_diff.py :
-- vérifie que les deux révisions sélectionnées appartiennent à l’historique de l’équipement ;
-- récupère les deux configurations ;
-- limite la taille des configurations traitées ;
-- masque les valeurs reconnues par ses motifs de secrets ;
-- construit un diff unifié ;
-- limite la longueur du diff renvoyé ;
-- expose un résumé des lignes ajoutées/supprimées et des valeurs masquées.
+Le dépôt est local, sans remote GitHub. Le dossier data/ complet est ignoré par le dépôt public du projet. Les snapshots Cisco peuvent contenir des mots de passe, clés, adresses et autres informations sensibles.
 
-Le masquage ne garantit pas l’identification de toutes les syntaxes de secrets existantes.
+Une nouvelle sauvegarde identique met à jour last_success_at sans créer de nouveau commit. Un changement de contenu crée un nouveau commit et met à jour last_change_at.
 
-### 4.3 Network Intent et moteur de conformité
+## 8. État et fraîcheur
 
-Le fichier intent/network_intent.example.json est un modèle public. Le fichier actif est local et ignoré par Git.
+Le fichier data/backup-state.json enregistre par équipement :
+- last_attempt_at ;
+- last_success_at ;
+- last_change_at ;
+- config_sha256 ;
+- status ;
+- snmp_evidence.
 
-Le moteur validation/engine/validator.py :
-1. charge le Network Intent ;
-2. lit un snapshot d’une révision Git ;
-3. analyse la configuration Cisco IOS ;
-4. sélectionne les interfaces du périmètre ;
-5. exécute les validateurs enregistrés ;
-6. calcule les résultats et statuts ;
-7. génère un rapport JSON avec l’horodatage et la révision source.
+Le seuil de fraîcheur provient de config/policy.yml, clé backup.stale_after_minutes.
 
-Règles présentes :
-- NET-004 : mode Trunk ;
-- NET-005 : liste des VLAN autorisés ;
-- NET-006 : Native VLAN.
+Statuts de collecte :
+- SUCCESS : sauvegarde de l’exécution courante et enregistrement Git réussis ;
+- FAILED_LAST_ATTEMPT : dernière tentative en échec, mais une ancienne sauvegarde réussie existe ;
+- MISSING : aucune sauvegarde valide ;
+- HISTORY_ERROR : fichier collecté mais impossible à enregistrer dans Git.
 
-### 4.4 Security Audit
+La fraîcheur est une propriété séparée : un backup SUCCESS peut être STALE si son dernier succès dépasse le seuil.
 
-audit/security_audit.py est un moteur distinct du Validator. Il analyse les fichiers placés dans audit/input/ et produit des rapports JSON et Markdown.
+## 9. Audit et conformité
 
-Contrôles ciblés présents : SSH, VTY, authentification console/AUX, timeout, comptes locaux, enable secret, VLAN de gestion, restriction des trunks, SNMP, HTTP, logging et ACL.
+Security Audit reçoit automatiquement les configurations et les sorties show snmp user de l’exécution Ansible courante. Le point d’entrée audit/security_audit.py orchestre le contrôle et génère les rapports ; les règles sont séparées dans audit/rules/access.py, identity.py, network.py et services.py. Chaque appareil partage un contexte AAA pré-calculé entre les règles d’accès, et le batch charge les rôles depuis Network Intent une seule fois. Le moteur d’audit reste hors ligne et ne se connecte pas directement aux appareils.
 
-Dans la version actuelle :
-- l’audit ne se connecte pas directement aux équipements ;
-- il ne récupère pas automatiquement les snapshots depuis Oxidized ;
-- les résultats sont des contrôles partiels, pas une certification de sécurité globale.
+SNMPv3 s’appuie sur la sortie séparée show snmp user. Sans preuve présente ou interprétable, le contrôle retourne MANUAL_REVIEW. Si la sortie confirme que l’agent SNMP est désactivé, la politique décide entre NOT_APPLICABLE et FAIL.
 
-### 4.5 Récupération assistée
+Network Compliance utilise validation/sources/local_git.py et conserve les règles NET-004, NET-005 et NET-006. Le parser IOS partagé est situé dans network/ios_parser.py et est utilisé indépendamment par Security Audit et Configuration Assurance. Les fonctions des règles ne doivent pas dépendre d’Ansible.
 
-recovery/recovery_assistant.py :
-- restreint les chemins d’entrée au dossier du projet ;
-- lit une configuration de référence et une configuration courante ;
-- calcule leur empreinte SHA-256 ;
-- calcule le diff inversé vers la référence ;
-- produit un rapport Markdown et des métadonnées JSON ;
-- marque l’approbation comme non obtenue et l’exécution comme non effectuée.
+Les paramètres changeants sont centralisés dans config/policy.yml : VLAN attendus, timeout VTY, types de secret acceptés, préfixes SHA/AES, timeouts et fraîcheur.
 
-Aucune connexion aux équipements ni application automatique n’est réalisée par ce script.
+## 10. Diff et récupération
 
-### 4.6 Inventaire et topologie
+Configuration Diff compare deux commits du dépôt Git local et masque les secrets reconnus avant de retourner le résultat à l’interface.
 
-Les services GNS3 interrogent l’API locale et préparent les données des projets, nœuds, ports et liens.
+Recovery Assistant reste assisté : il génère le diff inversé, les empreintes SHA-256 et un plan de revue. Il ne se connecte pas aux équipements et ne déploie aucune configuration.
 
-- inventory.py associe les identités du Network Intent, le mapping local, les éléments topologiques et certaines informations des snapshots et résultats.
-- topology.py charge les données de topologie.
-- topology_reconciliation.py rapproche les liens décrits par l’Intent et les liens découverts via GNS3.
-- topology_view.py prépare les données des nœuds, ports et liens pour les consommateurs de la plateforme.
+## 11. Sécurité et limites
 
-GNS3 décrit le laboratoire simulé ; les données de topologie ne constituent pas une validation opérationnelle de chaque lien réseau.
+- Ansible Vault protège les identifiants au repos.
+- Les clés SSH doivent être vérifiées ; host_key_checking reste activé.
+- Les fichiers de configuration et de preuve sont privés.
+- Le dépôt data/config-history ne doit pas être poussé sur GitHub.
+- Aucune sauvegarde ne doit être publiée.
+- Aucun timer systemd n’est activé dans cette version.
+- Les tests CI utilisent des mocks et ne prouvent pas la compatibilité de chaque image IOS.
+- L’authentification Web demeure un travail séparé avant toute exposition réseau.
 
-### 4.7 Assurance et rapports
+## 12. Critères de validation du laboratoire
 
-services/assurance.py exécute le moteur de validation et lit les rapports JSON d’assurance et leur historique. Cette fonction ne fusionne pas automatiquement les résultats du Security Audit dans la même campagne.
+1. R1 produit un fichier de configuration non vide.
+2. Une seconde sauvegarde identique actualise last_success_at sans nouveau commit de configuration.
+3. Un changement contrôlé crée un nouveau commit et modifie last_change_at.
+4. La sortie show snmp user est conservée séparément.
+5. Un échec sur SW1 ne supprime pas la sauvegarde réussie de R1.
+6. Network Compliance et Diff lisent l’historique local.
+7. Le playbook n’applique aucune configuration.
 
-Les résultats de l’audit, de la validation et de la récupération doivent garder leur source, leur date et leur périmètre.
+## 13. Références officielles
 
-## 5. Automatisations et déclencheurs
-
-| Fonction | Automatisation | Déclencheur |
-|---|---|---|
-| Collecte SSH et sauvegarde | Oxidized, externe | Planification de son service |
-| Versionnement Git | Git via Oxidized | Commit lorsqu’une configuration change |
-| Validation de conformité | Python | CLI ou appel API Assurance |
-| Audit de sécurité | Python | CLI sur fichiers locaux d’entrée |
-| Diff et masquage | Python | Appel de comparaison de deux commits |
-| Découverte GNS3 | API externe + Python | Requête du service |
-| Rapprochement de topologie | Python | Appel du service de réconciliation |
-| Récupération assistée | Python | Commande CLI avec deux fichiers |
-| Présentation | FastAPI / Web | Requête utilisateur |
-
-Il n’existe pas, dans les composants recensés, d’ordonnanceur NCA-R global exécutant automatiquement toutes les analyses. Ansible, ses playbooks et le déploiement automatique de configurations ne sont pas confirmés dans l’environnement actuel.
-
-## 6. Couche API et interface secondaire
-
-nca_platform/main.py assemble FastAPI et expose des routes de santé, inventaire, topologie, configuration, historique, comparaison et assurance. Les pages Jinja2 et les ressources CSS/JavaScript offrent une couche de consultation.
-
-L’application Web ne doit pas être décrite comme le mécanisme qui sauvegarde ou audite directement les équipements. Ces responsabilités appartiennent aux outils et moteurs précédemment décrits.
-
-## 7. Données locales et sécurité
-
-Données locales à protéger :
-- intent/network_intent.json ;
-- nca_platform/config/device_mapping.local.json ;
-- ~/.config/nca-r/gns3.json ;
-- /var/lib/oxidized/config ;
-- /var/lib/oxidized/router.db ;
-- /var/lib/oxidized/repo.git ;
-- configurations réelles, preuves et rapports d’audit.
-
-Les exemples synthétiques peuvent être publiés après examen. Les données réelles ne doivent pas être ajoutées à Git.
-
-## 8. Niveau de vérification et limites
-
-Au cours de la synchronisation de la branche, la compilation Python a réussi avec Python 3.11.2. La vérification syntaxique JavaScript n’a pas été effectuée car Node.js n’était pas installé. La présence des modules et des routes ne démontre pas à elle seule que tous les scénarios ont été testés.
-
-La documentation de sécurité précise les contrôles actuels et les écarts connus, notamment la différence entre la liste de VLAN de l’exemple Intent et la constante définie dans le moteur Security Audit.
+- Cisco IOS config backup: https://docs.ansible.com/projects/ansible/latest/collections/cisco/ios/ios_config_module.html
+- Cisco IOS commands: https://docs.ansible.com/projects/ansible/latest/collections/cisco/ios/ios_command_module.html
+- Ansible network_cli: https://docs.ansible.com/projects/ansible/latest/collections/ansible/netcommon/network_cli_connection.html
+- Ansible Vault: https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html

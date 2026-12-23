@@ -1,0 +1,73 @@
+name: NCA-R CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "refactor/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install Python requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile Python modules
+        run: python -m compileall -q audit nca_platform recovery scripts validation
+      - name: Smoke-test the standalone security audit CLI
+        run: python audit/security_audit.py --help > /dev/null
+
+      - name: Run audit regression tests
+        run: python -m unittest discover -s audit/tests -v
+      - name: Run Local Git source tests
+        run: python -m unittest discover -s validation/tests -v
+
+      - name: Run backup-manager tests
+        run: python -m unittest discover -s tests -v
+
+  ansible-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Ansible control-node dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ansible/requirements-control.txt
+
+      - name: Install Cisco IOS collections
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Validate the example inventory
+        env:
+          ANSIBLE_CONFIG: ansible/ansible.cfg
+        run: ansible-inventory -i ansible/inventory/lab.example.yml --graph
+
+      - name: Syntax-check read-only backup playbook
+        env:
+          ANSIBLE_CONFIG: ansible/ansible.cfg
+        run: ansible-playbook -i ansible/inventory/lab.example.yml ansible/playbooks/backup.yml --syntax-check

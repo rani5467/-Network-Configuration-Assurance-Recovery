@@ -1,6 +1,11 @@
 import json
 from pathlib import Path
 
+from nca_platform.services.configuration import (
+    ConfigurationError,
+    load_configuration_inventory,
+)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 INTENT_FILE = ROOT / "intent" / "network_intent.json"
@@ -36,6 +41,17 @@ def load_dashboard_data():
     intent = json.loads(INTENT_FILE.read_text())
     report_path, report = load_latest_report()
 
+    try:
+        backup_inventory = load_configuration_inventory()
+    except (ConfigurationError, OSError, ValueError):
+        backup_inventory = None
+
+    backup_devices = {
+        item["device_id"]: item
+        for item in (backup_inventory or {}).get("devices", [])
+    }
+    backup_summary = (backup_inventory or {}).get("summary", {})
+
     results = report.get("results", []) if report else []
     device_sources = report.get("device_sources", {}) if report else {}
 
@@ -68,6 +84,18 @@ def load_dashboard_data():
             "management_interface": item.get("management_interface"),
             "stp": item.get("stp"),
             "baseline_commit": item.get("baseline_commit"),
+            "backup_status": backup_devices.get(device_id, {}).get(
+                "backup_status", "NOT_CONFIGURED"
+            ),
+            "backup_freshness": backup_devices.get(device_id, {}).get(
+                "freshness", {}
+            ).get("status", "UNKNOWN"),
+            "backup_versions": backup_devices.get(device_id, {}).get(
+                "version_count", 0
+            ),
+            "backup_last_success": backup_devices.get(device_id, {}).get(
+                "last_success_at"
+            ),
             "audit_scope": bool(device_results),
             "audit_checks": len(device_results),
             "audit_pass": sum(
@@ -119,8 +147,12 @@ def load_dashboard_data():
         "project": "NCA-R",
         "version": "0.1.0",
         "devices": devices,
+        "backup_inventory_available": backup_inventory is not None,
         "summary": {
             "total_devices": len(devices),
+            "backups_available": backup_summary.get("backups_available", 0),
+            "backups_stale": backup_summary.get("backups_stale", 0),
+            "backups_missing": backup_summary.get("backups_missing", 0),
             "audited_devices": sum(
                 device["audit_scope"] for device in devices
             ),

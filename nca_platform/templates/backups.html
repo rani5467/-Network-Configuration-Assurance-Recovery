@@ -3,120 +3,189 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NCA-R | Configuration Backups</title>
+  <title>NCA-R | Backup Operations</title>
   <link rel="stylesheet" href="/static/css/devices.css">
   <link rel="stylesheet" href="/static/css/shell.css">
   <link rel="stylesheet" href="/static/css/backups.css">
+  <link rel="stylesheet" href="/static/css/nca-light.css">
   <script src="/static/js/backups.js" defer></script>
 </head>
 <body>
 {% set active_page = "backups" %}
 {% include "_sidebar.html" %}
 
-<div class="backups-app">
-  <header class="backups-header">
+<main class="app-page backups-app">
+  <header class="page-header">
     <div>
-      <div class="backups-breadcrumb">NCA-R / CONFIGURATION MANAGEMENT / BACKUPS</div>
-      <h1>Configuration Backups</h1>
-      <p>Oxidized Git backup coverage, configuration history and version comparison.</p>
+      <div class="breadcrumb">CONFIGURATION / BACKUP OPERATIONS</div>
+      <h1>Backups &amp; configuration history</h1>
+      <p class="page-subtitle">Collect Cisco configurations, inspect saved versions and compare changes before recovery.</p>
     </div>
-    <div class="backups-toolbar">
-      <span id="backup-data-status">Loading backup inventory...</span>
-      <button id="refresh-backups" type="button">Refresh</button>
+    <div class="page-actions">
+      <span id="backup-data-status" class="inline-status">Loading backup inventory…</span>
+      <button id="refresh-backups" class="button button-secondary" type="button">Refresh data</button>
+      <button id="open-backup-run" class="button button-primary" type="button">Run backup</button>
     </div>
   </header>
 
-  <section class="backup-metrics">
-    <article><span>Managed devices</span><strong id="backup-managed">—</strong></article>
-    <article><span>Backups available</span><strong id="backup-available">—</strong></article>
-    <article><span>Backups missing</span><strong id="backup-missing">—</strong></article>
-    <article><span>Total saved versions</span><strong id="backup-versions">—</strong></article>
+  <section class="compact-metrics backup-metrics" aria-label="Backup status">
+    <div><span>Managed devices</span><strong id="backup-managed">—</strong></div>
+    <div><span>Backups available</span><strong id="backup-available">—</strong></div>
+    <div><span>Backups missing</span><strong id="backup-missing">—</strong></div>
+    <div><span>Saved versions</span><strong id="backup-versions">—</strong></div>
   </section>
 
-  <main class="backups-layout">
-    <section class="backup-panel">
-      <div class="backup-panel-heading">
-        <div>
-          <h2>Backup inventory</h2>
-          <p>Data is read from the Oxidized Git repository.</p>
-        </div>
+  <section class="work-panel backup-inventory-panel">
+    <div class="panel-heading inventory-panel-heading">
+      <div>
+        <span class="section-kicker">CONFIGURATION COLLECTION</span>
+        <h2>Backup inventory</h2>
+        <p>Each status separates collection success from backup freshness.</p>
       </div>
-      <div class="backup-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>DEVICE</th>
-              <th>OXIDIZED NODE</th>
-              <th>BACKUP</th>
-              <th>VERSIONS</th>
-              <th>LATEST CHANGE</th>
-            </tr>
-          </thead>
-          <tbody id="backup-device-rows">
-            <tr><td colspan="5">Loading backup inventory...</td></tr>
-          </tbody>
-        </table>
+      <div class="inventory-controls">
+        <label class="search-control">
+          <span>Search</span>
+          <input id="backup-search" type="search" placeholder="Device or Ansible host">
+        </label>
+        <label class="filter-control">
+          <span>Status</span>
+          <select id="backup-filter">
+            <option value="all">All devices</option>
+            <option value="fresh">Fresh</option>
+            <option value="stale">Stale</option>
+            <option value="missing">Missing</option>
+            <option value="failed">Failed attempt</option>
+          </select>
+        </label>
       </div>
-      <p id="backup-inventory-message" class="backup-message"></p>
-    </section>
+    </div>
+    <div class="data-table-wrap">
+      <table class="operations-table backup-table">
+        <thead>
+          <tr>
+            <th>DEVICE</th>
+            <th>COLLECTION</th>
+            <th>FRESHNESS</th>
+            <th>LAST SUCCESSFUL BACKUP</th>
+            <th>VERSIONS</th>
+            <th>LAST CONFIG CHANGE</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="backup-device-rows">
+          <tr><td colspan="7" class="empty-cell">Loading backup inventory…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel-footnote" id="backup-inventory-message">Source: ANSIBLE_LOCAL_GIT</div>
+  </section>
 
-    <section class="backup-panel">
-      <div class="backup-panel-heading">
+  <section class="backup-detail-layout">
+    <section class="work-panel">
+      <div class="panel-heading">
         <div>
-          <h2 id="history-title">Configuration history</h2>
-          <p id="history-subtitle">Select a managed device above.</p>
+          <span class="section-kicker">DEVICE EVIDENCE</span>
+          <h2 id="history-title">Select a device</h2>
+          <p id="history-subtitle">Choose a row in the inventory to view its saved history.</p>
         </div>
-        <span id="history-count" class="backup-tag">—</span>
+        <span id="history-count" class="count-chip">—</span>
       </div>
-
-      <div class="history-summary" id="history-summary">
-        <p class="backup-empty">No device selected.</p>
+      <div id="history-summary" class="history-summary">
+        <p class="empty-note">No device selected.</p>
       </div>
       <div id="history-list" class="history-list"></div>
     </section>
 
-    <section class="backup-panel comparison-panel">
-      <div class="backup-panel-heading">
+    <section class="work-panel compare-panel">
+      <div class="panel-heading">
         <div>
-          <h2>Version comparison</h2>
-          <p>Compare two saved versions of the selected device.</p>
+          <span class="section-kicker">CHANGE REVIEW</span>
+          <h2>Compare configurations</h2>
+          <p>Inspect a redacted text diff between two saved commits.</p>
         </div>
-        <span class="backup-tag">READ ONLY</span>
+        <span class="state state-muted">READ ONLY</span>
       </div>
-
       <div class="compare-controls">
-        <label>
-          Base version
-          <select id="compare-from" disabled>
-            <option value="">Select base version</option>
-          </select>
+        <label>Base version
+          <select id="compare-from" disabled><option value="">Select base version</option></select>
         </label>
-        <label>
-          Target version
-          <select id="compare-to" disabled>
-            <option value="">Select target version</option>
-          </select>
+        <label>Target version
+          <select id="compare-to" disabled><option value="">Select target version</option></select>
         </label>
-        <button id="compare-versions" type="button" disabled>Compare versions</button>
+        <button id="compare-versions" class="button button-secondary" type="button" disabled>Compare</button>
       </div>
-
-      <div id="compare-status" class="backup-message">
-        Select a device with at least two saved versions.
-      </div>
-
+      <p id="compare-status" class="empty-note">Select a device with at least two saved versions.</p>
       <div id="compare-summary" class="compare-summary" hidden></div>
       <pre id="configuration-diff" class="configuration-diff" hidden></pre>
-      <p class="security-note">
-        The comparison endpoint applies secret redaction before returning differences.
-        Raw configuration files are not displayed by this page.
-      </p>
+      <p class="security-note">Secrets are redacted by the comparison endpoint. Raw configuration files are not shown in this view.</p>
     </section>
-  </main>
+  </section>
 
-  <footer class="backups-footer">
-    NCA-R · Network Configuration Assurance &amp; Recovery
+  <section class="work-panel backup-runs-panel">
+    <div class="panel-heading">
+      <div>
+        <span class="section-kicker">OPERATION HISTORY</span>
+        <h2>Backup runs</h2>
+        <p>Recorded execution state and per-device collection results.</p>
+      </div>
+      <button id="refresh-backup-runs" class="button button-secondary" type="button">Refresh runs</button>
+    </div>
+    <div class="data-table-wrap">
+      <table class="operations-table">
+        <thead>
+          <tr><th>RUN</th><th>STARTED</th><th>DEVICES</th><th>STATUS</th><th>RESULT</th></tr>
+        </thead>
+        <tbody id="backup-run-rows">
+          <tr><td colspan="5" class="empty-cell">No operation history loaded.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="backup-run-detail" class="backup-run-detail" aria-live="polite">
+      Select a run to inspect its result.
+    </div>
+  </section>
+
+  <footer class="app-footer">
+    <span>NCA-R · Ansible backup manager · Private Local Git</span>
     <span id="backup-last-updated">Data not loaded</span>
   </footer>
-</div>
+</main>
+
+<dialog id="backup-run-dialog" class="operation-dialog">
+  <form id="backup-run-form" method="dialog">
+    <div class="dialog-heading">
+      <div>
+        <span class="section-kicker">NEW OPERATION</span>
+        <h2>Run configuration backup</h2>
+        <p>Connect to selected Cisco devices and save the collected configuration to private Local Git.</p>
+      </div>
+      <button id="close-backup-dialog" class="icon-button" type="button" aria-label="Close dialog">×</button>
+    </div>
+
+    <label class="dialog-field">
+      <span>Vault password</span>
+      <input id="vault-password" type="password" autocomplete="current-password" maxlength="2048" required>
+      <small>Used only for this operation. It is not stored in the run history.</small>
+    </label>
+
+    <div class="dialog-field">
+      <span>Target devices</span>
+      <label class="check-row">
+        <input id="backup-all-devices" type="checkbox" checked>
+        <span>All managed Ansible devices</span>
+      </label>
+      <div id="backup-device-choices" class="device-choice-list" hidden></div>
+    </div>
+
+    <div class="dialog-note">
+      This operation reads the running configuration and records a new snapshot. It does not push configuration to devices.
+    </div>
+    <p id="backup-run-form-status" class="dialog-status" aria-live="polite"></p>
+    <div class="dialog-actions">
+      <button id="cancel-backup-run" class="button button-secondary" type="button">Cancel</button>
+      <button id="start-backup-run" class="button button-primary" type="submit">Start backup</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

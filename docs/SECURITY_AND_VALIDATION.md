@@ -1,128 +1,120 @@
 # Règles de conformité, audit de sécurité et preuves
 
-## 1. Rôle des deux moteurs
+## 1. Sources de données
 
-Le projet possède deux traitements Python différents qui ne doivent pas être présentés comme un moteur unique :
+NCA-R utilise deux sources produites par le Backup Manager :
 
-- **Network Compliance** : compare les paramètres ciblés d’un snapshot Oxidized/Git avec l’état attendu décrit par le Network Intent.
-- **Security Audit** : analyse des fichiers de configuration Cisco IOS déposés localement dans audit/input/.
+- **Configuration IOS :** Ansible collecte le running-config via SSH.
+- **Preuve SNMPv3 :** Ansible exécute show snmp user séparément.
 
-Dans la version actuelle, Security Audit ne lit pas automatiquement le dépôt Oxidized et ne se connecte pas directement aux équipements. Ces deux moteurs produisent des résultats de périmètre différent.
+Python vérifie les fichiers produits, calcule les empreintes, les range dans un dépôt Git local privé et transmet les fichiers de l’exécution courante au Security Audit.
+
+Un snapshot sauvegardé est une observation au moment de la collecte. Il ne prouve pas l’état instantané de l’équipement après cette collecte.
 
 ## 2. Network Compliance
 
-Le moteur est défini dans validation/engine/validator.py. Il utilise le Network Intent comme référence et récupère un snapshot de configuration via validation/sources/oxidized_git.py.
+Le moteur validation/engine/validator.py utilise le Network Intent comme référence et récupère les snapshots avec validation/sources/local_git.py.
 
-### NET-004 — Trunk Mode
+| Règle | Contrôle |
+|---|---|
+| NET-004 | Mode Trunk attendu |
+| NET-005 | Liste des VLAN autorisés |
+| NET-006 | Native VLAN attendu |
 
-Vérifie que l’interface comprise dans le périmètre est configurée dans le mode Trunk attendu. Une interface absente ou une configuration impossible à interpréter ne doit pas être présentée comme conforme.
-
-### NET-005 — Trunk Allowed VLANs
-
-Compare la liste effective des VLAN autorisés sur l’interface avec la liste définie dans le Network Intent. Le parser IOS traite les formats simples de listes et de plages.
-
-### NET-006 — Native VLAN
-
-Vérifie que le Native VLAN configuré correspond à la valeur attendue dans l’Intent.
-
-Le rapport est généré à partir d’une révision Git unique et horodatée. Il contient des métadonnées de provenance, les équipements/interfaces examinés, les statuts et les détails.
+Le rapport conserve la révision Git source, l’identifiant de blob, le dernier changement, les interfaces examinées et les statuts.
 
 ## 3. Security Audit
 
-Le moteur audit/security_audit.py lit les fichiers de configuration IOS locaux fournis dans audit/input/. Les contrôles actuellement présents comprennent :
+Le moteur audit/security_audit.py analyse des fichiers de configuration Cisco IOS. Le Backup Manager l’appelle sur le dossier de staging de l’exécution courante et fournit la sortie show snmp user.
 
-| Contrôle | Paramètres examinés |
-|---|---|
-| SSH_VERSION | Présence explicite de SSH version 2 ou détection de SSH version 1 |
-| VTY_TRANSPORT | Transport autorisé sur les lignes VTY ; Telnet ou transport non restreint |
-| VTY_AUTHENTICATION | Méthode `login local` ou validation du `login authentication <list>` référencé sur les lignes VTY |
-| AAA_CONFIGURATION | Présence de `aaa new-model`, définition des listes AAA login et rejet d’une méthode `none` |
-| VTY_TIMEOUT | Délai d’inactivité EXEC, seuil défini dans le code à 10 minutes |
-| CON_AUTHENTICATION | Authentification déclarée sur la ligne console |
-| AUX_AUTHENTICATION | Authentification déclarée sur la ligne AUX |
-| LOCAL_USER_SECRET | Vérification de chaque compte local : Type 8/9 accepté par la politique du prototype, Type 5 en revue manuelle, champ `password` ou Type 0 en échec |
-| ENABLE_SECRET | Présence d’un enable secret |
-| MANAGEMENT_VLAN | Présence de l’interface SVI de gestion et vérification partielle du VLAN |
-| TRUNK_VLAN_RESTRICTION | Présence et interprétation d’une liste explicite de VLAN autorisés |
-| SNMP_SECURITY | Détection des communautés v1/v2c dans la configuration et vérification des protocoles de chaque utilisateur via la sortie opérationnelle `show snmp user` (SHA + AES exigés par la politique du prototype) |
-| HTTP_MANAGEMENT | Détection du serveur HTTP non chiffré |
-| LOGGING | Détection d’un serveur Syslog distant ou d’une journalisation locale |
-| ACL_POLICY | Présence d’ACL et détection d’au moins un point d’application |
+Les contrôles incluent SSH, VTY transport/authentification/timeouts, AAA, comptes locaux, enable secret, VLAN de gestion, trunks, SNMP, HTTP, logging et ACL.
 
-Le contrôle AAA vérifie que la liste référencée existe, que `aaa new-model` est actif et que la liste ne contient pas `none`. Il ne vérifie pas la disponibilité d’un serveur TACACS+/RADIUS. Le contrôle SNMPv3 ne déduit pas la présence des utilisateurs depuis `running-config` : IOS peut ne pas afficher complètement ces informations. Pour chaque équipement, capturer `show snmp user` et enregistrer sa sortie dans `audit/evidence/<device>.show-snmp-user.txt`. Sans cette preuve, le résultat reste `MANUAL_REVIEW`. Les types 8 et 9 sont acceptés comme politique du prototype ; vérifier leur prise en charge sur l’image IOS cible avant déploiement.
+Le contrôle SNMPv3 n’infère pas les utilisateurs depuis running-config. Il utilise la sortie distincte show snmp user. Si la sortie n’existe pas ou ne peut pas être interprétée, le résultat est MANUAL_REVIEW.
 
-Ces contrôles sont ciblés. Ils ne remplacent pas un audit exhaustif, un contrôle dynamique de l’équipement ou une vérification de la robustesse réelle de chaque secret.
+## 4. Politique YAML
 
-## 4. Interprétation des statuts
+Les paramètres modifiables sont centralisés dans config/policy.yml :
+- backup.stale_after_minutes ;
+- timeouts, retries et intervalle de collecte ;
+- VLAN de gestion ;
+- liste des VLAN autorisés sur les trunks ;
+- seuil de timeout VTY ;
+- types de secret locaux acceptés ;
+- préfixes SHA/AES SNMPv3.
+
+Une seule politique VLAN doit être utilisée par les contrôles concernés. Les valeurs doivent être adaptées au laboratoire puis revues avant toute utilisation opérationnelle.
+
+## 5. Interprétation des statuts
 
 | Statut | Signification |
 |---|---|
-| PASS | Les éléments examinés satisfont le contrôle précis |
-| FAIL | Une condition non conforme a été détectée |
+| PASS | Les éléments observés satisfont la règle ciblée |
+| FAIL | Une non-conformité a été détectée |
 | MANUAL_REVIEW | Une vérification humaine est nécessaire |
-| NOT_APPLICABLE | Le contrôle ne s’applique pas à l’élément examiné |
-| UNKNOWN | Les données sont absentes ou insuffisantes |
-| UNSUPPORTED | Le format ou le cas n’est pas pris en charge |
+| NOT_APPLICABLE | Le contrôle ne s’applique pas |
+| UNKNOWN | Données absentes ou insuffisantes |
+| UNSUPPORTED | Syntaxe ou cas non pris en charge |
 
-Un statut PASS concerne uniquement la règle évaluée. Il ne signifie pas que l’équipement est entièrement sécurisé ou que son fonctionnement opérationnel a été prouvé.
+Un PASS ne garantit pas la sécurité complète de l’équipement. Les contrôles sont ciblés.
 
-## 5. Sources de preuve
+## 6. Santé des sauvegardes
 
-- **Network Compliance :** révision Git, identifiant de blob, dernier changement et snapshot chargé depuis Oxidized.
-- **Security Audit :** fichier IOS local et, pour SNMPv3, sortie distincte de la commande live `show snmp user` ; la sortie est conservée localement dans `audit/evidence/` et n’est pas publiée.
-- **GNS3 Discovery :** métadonnées du projet, nœuds, ports et liens à la date de la requête.
-- **Configuration Diff :** deux révisions Git et nombre de valeurs reconnues puis masquées.
-- **Recovery Assistant :** chemins des fichiers comparés et empreintes SHA-256.
+Le Backup Manager enregistre dans data/backup-state.json :
+- last_attempt_at ;
+- last_success_at ;
+- last_change_at ;
+- config_sha256 ;
+- status ;
+- snmp_evidence.
 
-Un snapshot sauvegardé n’est pas une lecture en direct de l’équipement. Des métadonnées GNS3 ne prouvent pas la disponibilité réelle d’un lien.
+Le dernier backup réussi et le dernier changement de configuration sont distincts. Une sauvegarde identique actualise last_success_at mais ne crée pas de commit de configuration.
 
-## 6. Écart de politique VLAN à résoudre
+Statuts de collecte :
+- SUCCESS ;
+- FAILED_LAST_ATTEMPT ;
+- MISSING ;
+- HISTORY_ERROR.
 
-L’exemple de Network Intent définit, pour les trunks du périmètre, les VLAN autorisés [10, 20, 99, 999]. Le moteur Security Audit contient actuellement la constante EXPECTED_TRUNK_VLANS = {10, 20, 99}.
+La fraîcheur est une propriété séparée : un backup SUCCESS peut être STALE si son dernier succès dépasse le seuil de config/policy.yml.
 
-Ces politiques ne sont pas identiques. L’écart doit être résolu avant de présenter les deux résultats comme une vérification d’une politique unique. Une amélioration consiste à lire une politique VLAN commune depuis un fichier de référence contrôlé.
+Un échec de collecte d’un appareil ne doit pas supprimer les sauvegardes réussies des autres.
 
-## 7. Limites du moteur d’audit
+## 7. Tests automatisés
 
-- l’audit de configuration lit audit/input/ ; il ne se connecte pas directement aux équipements ;
-- la vérification SNMPv3 utilise une sortie `show snmp user` capturée manuellement et n’est pas encore collectée automatiquement ;
-- il n’est pas alimenté automatiquement par Oxidized ;
-- une commande présente dans un fichier ne prouve pas toujours que le paramètre est opérationnel ;
-- la présence d’une ACL ne prouve pas que les règles sont correctes ;
-- la présence d’un secret ne mesure pas sa robustesse ;
-- les paramètres HTTPS ne valident pas à eux seuls tous les paramètres TLS.
+Les tests CI sont séparés en deux catégories :
 
-## 8. Configuration Diff et masquage des secrets
+1. audit/tests/ : fixtures positives et négatives pour SNMPv3, comptes locaux et AAA ;
+2. tests/ : tests du Backup Manager avec Ansible mocké et dépôt Git temporaire pour vérifier la sauvegarde initiale, la sauvegarde inchangée, les échecs partiels et les hôtes invalides.
 
-Le service nca_platform/services/configuration_diff.py applique des motifs de masquage à plusieurs catégories de valeurs sensibles avant de construire le diff. Il limite également la taille des configurations et la longueur du résultat.
+Les tests avec mocks ne prouvent pas que les images IOS du laboratoire acceptent toutes les commandes. Le test réel commence par un seul routeur.
 
-Les limites :
-- les expressions régulières ne couvrent pas nécessairement toutes les syntaxes propriétaires ;
-- le masquage doit être testé avec des exemples synthétiques représentatifs ;
-- les configurations originales et les rapports restent sensibles même si une partie du diff est masquée.
+Commandes :
 
-Ne pas considérer le masquage comme une autorisation de publier des configurations réelles.
+~~~bash
+python -m unittest discover -s audit/tests -v
+python -m unittest discover -s tests -v
+python -m compileall -q audit nca_platform recovery scripts validation
+~~~
 
-## 9. Tests à réaliser et preuves à conserver
+Le job CI ansible-syntax vérifie aussi l’inventaire exemple et la syntaxe du playbook. Il ne se connecte à aucun équipement.
 
-Le dossier audit/tests/ contient une suite ciblée de 8 tests avec des fixtures positives et négatives pour SNMPv3, les comptes locaux et AAA. Lancer : `python3 -m unittest discover -s audit/tests -v`. Le package validation/tests/ ne contient toujours pas de tests unitaires réels. Les scénarios complémentaires suivants restent à ajouter et à consigner :
+## 8. Limites et preuves
 
-1. pour chaque règle NET, un cas conforme, un cas non conforme et un cas incomplet ;
-2. étendre les tests Security Audit aux autres catégories de contrôle, au-delà de SNMPv3, des comptes locaux et d’AAA ;
-3. cas avec syntaxes IOS non prises en charge afin de vérifier le statut de revue ;
-4. tests de diff avec secrets synthétiques et vérification du masquage ;
-5. test d’absence de snapshot et de mapping incorrect ;
-6. test Recovery Assistant avec baseline/current, contrôle des SHA-256 et absence de déploiement ;
-7. tests de rapprochement entre liens attendus et liens GNS3 découverts.
+- Ansible effectue la collecte ; la compatibilité des équipements réels doit être vérifiée individuellement.
+- L’audit ne se connecte pas directement aux équipements.
+- La sortie show snmp user peut varier selon la version IOS ; une sortie inconnue doit rester MANUAL_REVIEW.
+- La présence d’une ACL ne prouve pas que ses règles sont correctes.
+- Le masquage du diff couvre des motifs connus, pas toutes les syntaxes.
+- Recovery Assistant prépare un plan ; il ne déploie pas de configuration.
+- GNS3 décrit le laboratoire, pas nécessairement l’état opérationnel de l’infrastructure.
+- Aucun timer systemd n’est activé dans cette version.
 
-Conserver pour chaque test : identifiant, préconditions, entrée expurgée, résultat attendu, résultat observé, statut, date et référence de la preuve.
+## 9. Principes de sécurité
 
-## 10. Principes de sécurité opérationnelle
-
-1. Tester d’abord sur GNS3 ou sur des configurations synthétiques.
-2. Ne jamais committer de configurations réelles ou de secrets.
-3. Protéger les paramètres GNS3 et les mappings locaux.
-4. Conserver des permissions restrictives sur les rapports.
-5. Examiner MANUAL_REVIEW, UNKNOWN et UNSUPPORTED ; ne pas les convertir en succès.
-6. Ne jamais appliquer une restauration sans revue et approbation explicites.
-7. Après une modification autorisée, effectuer une nouvelle sauvegarde Oxidized et une vérification opérationnelle.
+1. Utiliser Ansible Vault pour les identifiants.
+2. Garder la vérification des clés SSH activée.
+3. Ne pas activer la journalisation des échanges CLI contenant les configurations.
+4. Garder data/, le Vault et l’inventaire réel hors de GitHub.
+5. Restreindre les permissions des fichiers privés (0600) et des dossiers de données (0700).
+6. Tester d’abord sur un seul équipement de laboratoire.
+7. Garder toute récupération manuelle, revue et approuvée.

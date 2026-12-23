@@ -5,6 +5,7 @@ from nca_platform.services.gns3_service import get_project_topology
 from nca_platform.services.topology_reconciliation import (
     load_link_reconciliation,
 )
+from nca_platform.services.configuration import load_configuration_inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 INTENT = ROOT / "intent/network_intent.json"
@@ -28,6 +29,11 @@ def load_topology_view():
     }
     expected_devices = {
         item["id"]: item for item in intent.get("devices", [])
+    }
+    configuration = load_configuration_inventory()
+    backups_by_device = {
+        item["device_id"]: item
+        for item in configuration.get("devices", [])
     }
     server = intent.get("management_server", {})
 
@@ -89,6 +95,7 @@ def load_topology_view():
         if device_id == server.get("id"):
             management_ip = server.get("management_ip")
 
+        backup = backups_by_device.get(device_id, {})
         nodes.append({
             "id": device_id or name,
             "name": name,
@@ -101,9 +108,9 @@ def load_topology_view():
             "vendor": expected.get("vendor"),
             "platform": expected.get("platform") or node.get("node_type"),
             "management_ip": management_ip,
-            "oxidized_managed": bool(
-                identity and identity.get("oxidized_node_name")
-            ),
+            "backup_status": backup.get("backup_status", "NOT_APPLICABLE"),
+            "backup_freshness": backup.get("freshness", {}).get("status", "UNKNOWN"),
+            "backup_version_count": backup.get("version_count", 0),
             "gns3_runtime": node.get("status", "unknown").upper(),
             "ports": ports,
         })

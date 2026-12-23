@@ -1,0 +1,48 @@
+---
+- name: Collect Cisco configuration backups and SNMPv3 evidence
+  hosts: cisco_ios
+  gather_facts: false
+  serial: "{{ backup_serial | default(1) }}"
+
+  vars:
+    backup_staging_dir: "{{ playbook_dir }}/../../data/staging/manual"
+
+  tasks:
+    - name: Back up the current running configuration to the controller
+      cisco.ios.ios_config:
+        backup: true
+        backup_options:
+          dir_path: "{{ backup_staging_dir }}"
+          filename: "{{ inventory_hostname }}.cfg"
+      register: config_backup
+      no_log: true
+
+    - name: Restrict permissions on the collected configuration
+      ansible.builtin.file:
+        path: "{{ config_backup.backup_path }}"
+        state: file
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Collect operational SNMPv3 user evidence
+      cisco.ios.ios_command:
+        commands:
+          - show snmp user
+      register: snmp_users
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Save SNMPv3 evidence on the controller
+      ansible.builtin.copy:
+        content: "{{ snmp_users.stdout[0] }}"
+        dest: "{{ backup_staging_dir }}/{{ inventory_hostname }}.show-snmp-user.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      when:
+        - snmp_users.stdout is defined
+        - snmp_users.stdout | length > 0
+      no_log: true

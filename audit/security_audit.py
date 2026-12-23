@@ -1,998 +1,126 @@
 #!/usr/bin/env python3
-"""
-Cisco Configuration Security Audit Engine
-Version 1.0
+"""Cisco IOS security-audit CLI and orchestration layer.
 
-Reads saved Cisco IOS configurations.
-Does not connect to devices or modify configurations.
-Creates JSON and Markdown audit reports.
+Rule implementations live in audit.rules; this module retains the historical
+import surface used by the CLI, tests and platform integration.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
-
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from audit.common import (
+    EXPECTED_MGMT_VLAN,
+    EXPECTED_TRUNK_VLANS,
+    MAX_VTY_IDLE_SECONDS,
+    ROOT,
+    VALID_STATUSES,
+    result,
+)
+from audit.rules.access import (
+    _aaa_is_enabled,
+    _aaa_login_method_lists,
+    _evaluate_aaa_method_list,
+    audit_aaa_configuration,
+    build_aaa_context,
+    audit_line_authentication,
+    audit_ssh_version,
+    audit_vty,
+    evaluate_line_authentication,
+)
+from audit.rules.identity import audit_enable_secret, audit_local_users
+from audit.rules.network import (
+    audit_management_vlan,
+    audit_trunks,
+    load_device_evidence,
+    load_device_role,
+    load_device_roles,
+)
+from audit.rules.services import (
+    audit_acl,
+    audit_http_management,
+    audit_logging,
+    audit_snmp,
+    load_snmp_user_output,
+    parse_snmp_user_output,
+)
+from network.ios_parser import parse_ios_config, parse_vlan_list
+
+
 INPUT_DIR = ROOT / "audit" / "input"
 REPORT_DIR = ROOT / "audit" / "reports"
+POLICY_FILE = ROOT / "config" / "policy.yml"
 
-EXPECTED_MGMT_VLAN = 99
-EXPECTED_TRUNK_VLANS = {10, 20, 99}
-MAX_VTY_IDLE_SECONDS = 600
 
-VALID_STATUSES = {
-    "PASS",
-    "FAIL",
-    "MANUAL_REVIEW",
-    "NOT_APPLICABLE",
-}
-
-
-def parse_ios_config(text: str) -> dict:
-    """Separate global configuration and interface/VTY sections."""
-
-    global_lines = []
-    sections = {}
-    current_section = None
-
-    for raw_line in text.splitlines():
-        if not raw_line.strip():
-            continue
-
-        stripped = raw_line.strip()
-
-        if stripped.startswith("!"):
-            current_section = None
-            continue
-
-        if raw_line[0].isspace():
-            if current_section:
-                sections[current_section].append(stripped)
-            continue
-
-        current_section = None
-
-        if re.match(
-            r"^(interface\s+\S+|line\s+(?:vty\s+\d+(?:\s+\d+)?|con\s+\d+|aux\s+\d+))$",
-            stripped,
-            re.IGNORECASE,
-        ):
-            current_section = stripped
-            sections[current_section] = []
-        else:
-            global_lines.append(stripped)
-
-    all_lines = [
-        line.strip()
-        for line in text.splitlines()
-        if line.strip() and not line.strip().startswith("!")
-    ]
-
-    return {
-        "global": global_lines,
-        "sections": sections,
-        "all": all_lines,
-    }
-
-
-def result(rule: str, status: str, detail: str) -> dict:
-    if status not in VALID_STATUSES:
-        raise ValueError(f"Invalid audit status: {status}")
-
-    return {
-        "rule": rule,
-        "status": status,
-        "detail": detail,
-    }
-
-
-def audit_ssh_version(config: dict) -> dict:
-    commands = [
-        line for line in config["global"]
-        if line.lower().startswith("ip ssh version ")
-    ]
-
-    if any(line.lower() == "ip ssh version 2" for line in commands):
-        return result(
-            "SSH_VERSION",
-            "PASS",
-            "SSH version 2 is explicitly configured.",
-        )
-
-    if any(line.lower() == "ip ssh version 1" for line in commands):
-        return result(
-            "SSH_VERSION",
-            "FAIL",
-            "SSH version 1 is configured.",
-        )
-
-    return result(
-        "SSH_VERSION",
-        "MANUAL_REVIEW",
-        "No explicit SSH version command found. Verify operational status with 'show ip ssh'.",
-    )
-
-
-def audit_vty(config: dict) -> list[dict]:
-    sections = config["sections"]
-
-    vty_blocks = [
-        (name, commands)
-        for name, commands in sections.items()
-        if re.match(r"^line\s+vty\s+\d+", name, re.IGNORECASE)
-    ]
-
-    if not vty_blocks:
-        return [
-            result(
-                "VTY_ACCESS",
-                "MANUAL_REVIEW",
-                "No VTY configuration blocks were found.",
-            )
-        ]
-
-    transport_issues = []
-    authentication_findings: list[tuple[str, str, str]] = []
-    timeout_issues = []
-
-    for name, commands in vty_blocks:
-        lower = [command.lower() for command in commands]
-
-        transport = next(
-            (cmd for cmd in lower if cmd.startswith("transport input ")),
-            None,
-        )
-
-        if transport is None:
-            transport_issues.append(f"{name}: transport input is not explicit")
-        else:
-            methods = transport.split()[2:]
-
-            if "all" in methods or "telnet" in methods:
-                transport_issues.append(
-                    f"{name}: Telnet or unrestricted transport is permitted"
-                )
-            elif "ssh" not in methods:
-                transport_issues.append(
-                    f"{name}: SSH is not permitted"
-                )
-
-        auth_status, auth_detail = evaluate_line_authentication(config, name, commands)
-        authentication_findings.append((name, auth_status, auth_detail))
-
-        timeout = next(
-            (cmd for cmd in lower if cmd.startswith("exec-timeout ")),
-            None,
-        )
-
-        if timeout is None:
-            timeout_issues.append(
-                f"{name}: no explicit EXEC timeout"
-            )
-        else:
-            parts = timeout.split()
-
-            try:
-                minutes = int(parts[1])
-                seconds = int(parts[2]) if len(parts) > 2 else 0
-                total = minutes * 60 + seconds
-
-                if total > MAX_VTY_IDLE_SECONDS:
-                    timeout_issues.append(
-                        f"{name}: idle timeout exceeds 10 minutes"
-                    )
-            except (ValueError, IndexError):
-                timeout_issues.append(
-                    f"{name}: timeout value could not be parsed"
-                )
-
-    if transport_issues:
-        transport_result = result(
-            "VTY_TRANSPORT",
-            "FAIL",
-            "; ".join(transport_issues),
-        )
-    else:
-        transport_result = result(
-            "VTY_TRANSPORT",
-            "PASS",
-            "All detected VTY blocks explicitly permit SSH without Telnet.",
-        )
-
-    auth_failures = [item for item in authentication_findings if item[1] == "FAIL"]
-    auth_reviews = [item for item in authentication_findings if item[1] == "MANUAL_REVIEW"]
-    if auth_failures:
-        auth_status = "FAIL"
-        auth_detail = "; ".join(f"{name}: {detail}" for name, _, detail in auth_failures)
-    elif auth_reviews:
-        auth_status = "MANUAL_REVIEW"
-        auth_detail = "; ".join(f"{name}: {detail}" for name, _, detail in auth_reviews)
-    else:
-        auth_status = "PASS"
-        auth_detail = "All detected VTY blocks use a validated local or AAA authentication method."
-
-    auth_result = result("VTY_AUTHENTICATION", auth_status, auth_detail)
-
-    if timeout_issues:
-        timeout_result = result(
-            "VTY_TIMEOUT",
-            "MANUAL_REVIEW",
-            "; ".join(timeout_issues),
-        )
-    else:
-        timeout_result = result(
-            "VTY_TIMEOUT",
-            "PASS",
-            "All detected VTY blocks have an idle timeout of 10 minutes or less.",
-        )
-
-    return [transport_result, auth_result, timeout_result]
-
-
-def _aaa_login_method_lists(config: dict) -> dict[str, list[str]]:
-    """Return configured AAA login method lists keyed by list name."""
-    method_lists: dict[str, list[str]] = {}
-    for line in config["global"]:
-        match = re.match(
-            r"^aaa\s+authentication\s+login\s+(\S+)\s+(.+)$",
-            line,
-            re.IGNORECASE,
-        )
-        if match:
-            method_lists[match.group(1).casefold()] = match.group(2).casefold().split()
-    return method_lists
-
-
-def _aaa_is_enabled(config: dict) -> bool:
-    return any(line.casefold() == "aaa new-model" for line in config["global"])
-
-
-def _evaluate_aaa_method_list(config: dict, list_name: str) -> tuple[str, str]:
-    if not _aaa_is_enabled(config):
-        return "FAIL", "AAA method list is referenced, but 'aaa new-model' is not enabled"
-
-    methods = _aaa_login_method_lists(config).get(list_name.casefold())
-    if not methods:
-        return "FAIL", f"AAA login method list '{list_name}' is not defined"
-
-    if "none" in methods:
-        return "FAIL", f"AAA login method list '{list_name}' contains 'none', which permits unauthenticated access after method errors"
-
-    if "local" in methods or "local-case" in methods or "group" in methods:
-        return "PASS", f"AAA login method list '{list_name}' is defined with an authenticated local or server-group method"
-
-    return "MANUAL_REVIEW", f"AAA login method list '{list_name}' uses methods that this audit does not automatically validate: {' '.join(methods)}"
-
-
-def evaluate_line_authentication(
-    config: dict,
-    section_name: str,
-    commands: list[str],
-) -> tuple[str, str]:
-    """Validate the authentication command applied to one IOS line section."""
-    lower = [command.casefold().strip() for command in commands]
-
-    aaa_commands = [
-        command for command in lower
-        if command.startswith("login authentication")
-    ]
-    if aaa_commands:
-        command = aaa_commands[-1]
-        parts = command.split()
-        if len(parts) != 3:
-            return "MANUAL_REVIEW", "'login authentication' does not name a method list"
-        return _evaluate_aaa_method_list(config, parts[2])
-
-    if "login local" in lower:
-        return "PASS", "local username authentication is enabled"
-
-    if "login" in lower:
-        if any(command.startswith("password ") for command in lower):
-            return "FAIL", "shared line-password authentication is configured; use local users or a validated AAA method list"
-        return "FAIL", "'login' is present without a line password or validated authentication method"
-
-    return "FAIL", "authentication is not configured; use 'login local' or 'login authentication <list>'"
-
-
-def audit_aaa_configuration(config: dict) -> dict:
-    """Validate the global AAA prerequisites and login method-list definitions."""
-    enabled = _aaa_is_enabled(config)
-    method_lists = _aaa_login_method_lists(config)
-
-    if not enabled and not method_lists:
-        return result(
-            "AAA_CONFIGURATION",
-            "NOT_APPLICABLE",
-            "AAA login method lists are not configured; line authentication is checked separately.",
-        )
-
-    if not enabled and method_lists:
-        return result(
-            "AAA_CONFIGURATION",
-            "FAIL",
-            "AAA login method lists are present but 'aaa new-model' is missing.",
-        )
-
-    if enabled and not method_lists:
-        return result(
-            "AAA_CONFIGURATION",
-            "MANUAL_REVIEW",
-            "'aaa new-model' is enabled, but no 'aaa authentication login' method list was found.",
-        )
-
-    insecure_lists = [name for name, methods in method_lists.items() if "none" in methods]
-    if insecure_lists:
-        return result(
-            "AAA_CONFIGURATION",
-            "FAIL",
-            "The following AAA login method lists contain 'none': " + ", ".join(sorted(insecure_lists)),
-        )
-
-    unverified = [
-        name for name, methods in method_lists.items()
-        if not ({"local", "local-case", "group"} & set(methods))
-    ]
-    if unverified:
-        return result(
-            "AAA_CONFIGURATION",
-            "MANUAL_REVIEW",
-            "Method lists need manual review because their methods are not validated by this audit: " + ", ".join(sorted(unverified)),
-        )
-
-    return result(
-        "AAA_CONFIGURATION",
-        "PASS",
-        f"AAA is enabled and {len(method_lists)} login method list(s) use a local or server-group authentication method; server reachability is not tested.",
-    )
-
-
-def audit_line_authentication(config: dict, line_type: str) -> dict:
-    """Check console or auxiliary line authentication, including AAA lists."""
-    matches = [
-        (name, commands)
-        for name, commands in config["sections"].items()
-        if re.fullmatch(rf"line\s+{line_type}\s+\d+", name, re.IGNORECASE)
-    ]
-    rule_name = f"{line_type.upper()}_AUTHENTICATION"
-
-    if not matches:
-        return result(
-            rule_name,
-            "MANUAL_REVIEW",
-            f"No {line_type} line configuration was found.",
-        )
-
-    findings = [
-        (name, *evaluate_line_authentication(config, name, commands))
-        for name, commands in matches
-    ]
-    failures = [item for item in findings if item[1] == "FAIL"]
-    reviews = [item for item in findings if item[1] == "MANUAL_REVIEW"]
-
-    if failures:
-        status = "FAIL"
-        detail = "; ".join(f"{name}: {message}" for name, _, message in failures)
-    elif reviews:
-        status = "MANUAL_REVIEW"
-        detail = "; ".join(f"{name}: {message}" for name, _, message in reviews)
-    else:
-        status = "PASS"
-        detail = f"Explicit validated authentication is configured on all detected {line_type} lines."
-
-    return result(rule_name, status, detail)
-
-
-def audit_local_users(config: dict) -> dict:
-    """Require every configured local username to use an accepted secret type."""
-    usernames = [
-        line for line in config["global"]
-        if re.match(r"^username\s+\S+", line, re.IGNORECASE)
-    ]
-
-    if not usernames:
-        return result(
-            "LOCAL_USER_SECRET",
-            "FAIL",
-            "No local username entries were found.",
-        )
-
-    failures: list[str] = []
-    reviews: list[str] = []
-    accepted: list[str] = []
-
-    for line in usernames:
-        match = re.match(r"^username\s+(\S+)\s+(.+)$", line, re.IGNORECASE)
-        if not match:
-            failures.append("an unparseable username entry was found")
-            continue
-
-        username, remainder = match.groups()
-        tokens = remainder.split()
-        secret_index = next((i for i, token in enumerate(tokens) if token.casefold() == "secret"), None)
-        password_index = next((i for i, token in enumerate(tokens) if token.casefold() == "password"), None)
-
-        if password_index is not None:
-            failures.append(f"{username}: uses a 'password' field instead of a 'secret' field")
-            continue
-
-        if secret_index is None:
-            failures.append(f"{username}: has no secret field")
-            continue
-
-        if secret_index + 1 >= len(tokens):
-            failures.append(f"{username}: secret field has no value")
-            continue
-
-        secret_type = tokens[secret_index + 1]
-        if secret_type.isdigit():
-            if secret_index + 2 >= len(tokens):
-                failures.append(f"{username}: secret type {secret_type} has no hash value")
-                continue
-            if secret_type in {"8", "9"}:
-                accepted.append(username)
-            elif secret_type == "5":
-                reviews.append(f"{username}: Type 5 (MD5) secret is legacy; migrate to Type 8 or 9 where supported")
-            elif secret_type == "0":
-                failures.append(f"{username}: Type 0 secret is stored in clear text")
-            else:
-                reviews.append(f"{username}: secret type {secret_type} is not recognized by this policy")
-        else:
-            reviews.append(f"{username}: secret type is not explicit; verify the device's IOS hashing behavior")
-
-    if failures:
-        return result(
-            "LOCAL_USER_SECRET",
-            "FAIL",
-            "; ".join(failures + reviews),
-        )
-
-    if reviews:
-        return result(
-            "LOCAL_USER_SECRET",
-            "MANUAL_REVIEW",
-            "; ".join(reviews),
-        )
-
-    return result(
-        "LOCAL_USER_SECRET",
-        "PASS",
-        f"All {len(accepted)} local user account(s) use Type 8 or Type 9 secret hashes. Password strength and account necessity are not assessed.",
-    )
-
-def audit_enable_secret(config: dict) -> dict:
-    lines = [line.lower() for line in config["global"]]
-
-    if any(re.match(r"^enable secret(?:\s+\d+)?\s+\S+", line) for line in lines):
-        return result(
-            "ENABLE_SECRET",
-            "PASS",
-            "An enable secret is configured. Its strength is not assessed.",
-        )
-
-    if any(line.startswith("enable password ") for line in lines):
-        return result(
-            "ENABLE_SECRET",
-            "FAIL",
-            "An enable password is configured without a detected enable secret.",
-        )
-
-    return result(
-        "ENABLE_SECRET",
-        "MANUAL_REVIEW",
-        "No enable secret was detected. Confirm the privileged EXEC access policy.",
-    )
-
-
-
-def load_device_evidence(device: str) -> dict | None:
-    """Load manually recorded evidence for a device."""
-
-    evidence_path = ROOT / "audit" / "evidence" / f"{device}.json"
-
-    if not evidence_path.is_file():
-        return None
-
+def load_audit_policy(path: Path | None = None) -> dict:
+    """Load the shared audit section from config/policy.yml."""
+    policy_path = path or POLICY_FILE
     try:
-        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-
-    if evidence.get("device") != device:
-        return None
-
-    if evidence.get("evidence_type") != "manual_live_verification":
-        return None
-
-    return evidence
-
-
-def audit_management_vlan(
-    config: dict,
-    device: str,
-    evidence: dict | None,
-) -> dict:
-    vlan_id = EXPECTED_MGMT_VLAN
-    svi = None
-
-    for name, commands in config["sections"].items():
-        if re.fullmatch(
-            rf"interface\s+Vlan\s*{vlan_id}",
-            name,
-            re.IGNORECASE,
-        ):
-            svi = commands
-            break
-
-    if svi is None:
-        return result(
-            "MANAGEMENT_VLAN",
-            "FAIL",
-            f"Interface Vlan{vlan_id} was not found.",
-        )
-
-    ip_match = None
-
-    for command in svi:
-        match = re.match(
-            r"ip address\s+(\d{1,3}(?:\.\d{1,3}){3})\s+",
-            command,
-            re.IGNORECASE,
-        )
-        if match:
-            ip_match = match.group(1)
-            break
-
-    if ip_match is None:
-        return result(
-            "MANAGEMENT_VLAN",
-            "FAIL",
-            f"Interface Vlan{vlan_id} has no explicit IPv4 address.",
-        )
-
-    vlan_declared = any(
-        re.fullmatch(
-            rf"vlan\s+{vlan_id}",
-            line,
-            re.IGNORECASE,
-        )
-        for line in config["global"]
-    )
-
-    if vlan_declared:
-        return result(
-            "MANAGEMENT_VLAN",
-            "PASS",
-            f"VLAN {vlan_id} and its management SVI are configured.",
-        )
-
-    if evidence is not None:
-        observations = {
-            item.get("rule"): item
-            for item in evidence.get("observations", [])
-            if isinstance(item, dict)
-        }
-
-        vlan_evidence = observations.get("MANAGEMENT_VLAN")
-        svi_evidence = observations.get("MANAGEMENT_SVI")
-
-        matching_ip = evidence.get("management_ip") == ip_match
-
-        both_pass = (
-            vlan_evidence is not None
-            and svi_evidence is not None
-            and vlan_evidence.get("status") == "PASS"
-            and svi_evidence.get("status") == "PASS"
-        )
-
-        if matching_ip and both_pass:
-            return result(
-                "MANAGEMENT_VLAN",
-                "PASS",
-                (
-                    f"Recorded manual verification on "
-                    f"{evidence.get('observed_on', 'unknown date')} "
-                    f"confirms VLAN {vlan_id} active and SVI up/up. "
-                    f"IP {ip_match} matches the configuration. "
-                    "This is historical evidence, not a current live query."
-                ),
-            )
-
-        return result(
-            "MANAGEMENT_VLAN",
-            "MANUAL_REVIEW",
-            "Evidence is incomplete or the management IP does not match.",
-        )
-
-    return result(
-        "MANAGEMENT_VLAN",
-        "MANUAL_REVIEW",
-        f"SVI Vlan{vlan_id} exists, but VLAN database status is not confirmed.",
-    )
-
-def parse_vlan_list(value: str) -> set[int] | None:
-    """Parse a simple Cisco VLAN list, e.g. 10,20,99 or 10-12,99."""
-
-    vlans = set()
-
-    if not value or value.lower() in {"all", "none", "except"}:
-        return None
-
-    try:
-        for item in value.split(","):
-            item = item.strip()
-
-            if "-" in item:
-                first, last = item.split("-", 1)
-                start = int(first)
-                end = int(last)
-
-                if start > end:
-                    return None
-
-                vlans.update(range(start, end + 1))
-            else:
-                vlans.add(int(item))
-
-        return vlans
-
-    except ValueError:
-        return None
-
-
-def audit_trunks(config: dict) -> dict:
-    trunks = []
-
-    for interface, commands in config["sections"].items():
-        lower = [command.lower() for command in commands]
-
-        if "switchport mode trunk" not in lower:
-            continue
-
-        allowed_commands = [
-            command
-            for command in commands
-            if command.lower().startswith("switchport trunk allowed vlan ")
-        ]
-
-        if not allowed_commands:
-            return result(
-                "TRUNK_VLAN_RESTRICTION",
-                "FAIL",
-                f"{interface}: no explicit allowed VLAN list; default VLAN allowance requires review.",
-            )
-
-        # Start from the first non-"add" command, then apply "add" commands.
-        allowed = set()
-        has_base = False
-
-        for command in allowed_commands:
-            value = command.split("vlan", 1)[1].strip()
-            lower_value = value.lower()
-
-            if lower_value.startswith("add "):
-                parsed = parse_vlan_list(value[4:])
-                if parsed is None:
-                    return result(
-                        "TRUNK_VLAN_RESTRICTION",
-                        "MANUAL_REVIEW",
-                        f"{interface}: could not parse an additive VLAN list.",
-                    )
-                allowed.update(parsed)
-
-            elif lower_value.startswith("remove "):
-                parsed = parse_vlan_list(value[7:])
-                if parsed is None:
-                    return result(
-                        "TRUNK_VLAN_RESTRICTION",
-                        "MANUAL_REVIEW",
-                        f"{interface}: could not parse a VLAN removal list.",
-                    )
-                allowed.difference_update(parsed)
-
-            else:
-                parsed = parse_vlan_list(value)
-                if parsed is None:
-                    return result(
-                        "TRUNK_VLAN_RESTRICTION",
-                        "FAIL",
-                        f"{interface}: allowed VLAN list is unrestricted or unsupported.",
-                    )
-                allowed = parsed
-                has_base = True
-
-        if not has_base:
-            return result(
-                "TRUNK_VLAN_RESTRICTION",
-                "MANUAL_REVIEW",
-                f"{interface}: only additive VLAN commands were found; verify the effective allowed list.",
-            )
-
-        if allowed != EXPECTED_TRUNK_VLANS:
-            return result(
-                "TRUNK_VLAN_RESTRICTION",
-                "FAIL",
-                f"{interface}: configured VLAN set {sorted(allowed)} differs from expected {sorted(EXPECTED_TRUNK_VLANS)}.",
-            )
-
-        trunks.append(interface)
-
-    if not trunks:
-        return result(
-            "TRUNK_VLAN_RESTRICTION",
-            "NOT_APPLICABLE",
-            "No switchport mode trunk interfaces were found.",
-        )
-
-    return result(
-        "TRUNK_VLAN_RESTRICTION",
-        "PASS",
-        f"Trunk interfaces {', '.join(trunks)} explicitly allow only VLANs {sorted(EXPECTED_TRUNK_VLANS)}.",
-    )
-
-
-
-def parse_snmp_user_output(output: str) -> list[dict]:
-    """Parse Cisco IOS 'show snmp user' output into user protocol records."""
-    records: list[dict] = []
-    current: dict | None = None
-
-    for raw_line in output.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-
-        match = re.match(r"^User\s+name\s*:\s*(.+)$", line, re.IGNORECASE)
-        if match:
-            if current is not None:
-                records.append(current)
-            current = {
-                "username": match.group(1).strip(),
-                "authentication_protocol": None,
-                "privacy_protocol": None,
-                "group": None,
-            }
-            continue
-
-        if current is None:
-            continue
-
-        for field, key in (
-            ("Authentication Protocol", "authentication_protocol"),
-            ("Privacy Protocol", "privacy_protocol"),
-            ("Privacy protocol", "privacy_protocol"),
-            ("Group-name", "group"),
-            ("Group name", "group"),
-        ):
-            field_match = re.match(rf"^{re.escape(field)}\s*:\s*(.*)$", line, re.IGNORECASE)
-            if field_match:
-                current[key] = field_match.group(1).strip()
-                break
-
-    if current is not None:
-        records.append(current)
-    return records
-
-
-def audit_snmp(config: dict, show_snmp_user_output: str | None = None) -> dict:
-    """Check community strings in config and SNMPv3 authPriv from live CLI evidence."""
-    snmp_lines = [
-        line.casefold() for line in config["all"]
-        if line.casefold().startswith("snmp-server ")
-    ]
-    communities = [
-        line for line in snmp_lines
-        if line.startswith("snmp-server community ")
-    ]
-
-    if communities:
-        return result(
-            "SNMP_SECURITY",
-            "FAIL",
-            "SNMP community configuration (v1/v2c) was detected. Remove unused communities and use SNMPv3 authPriv where SNMP is required.",
-        )
-
-    if not show_snmp_user_output or not show_snmp_user_output.strip():
-        if any(line.startswith("snmp-server user ") for line in snmp_lines):
-            detail = "SNMP user lines in running-config are not treated as proof of active SNMPv3 users. Capture 'show snmp user' and provide the output as audit/evidence/<device>.show-snmp-user.txt."
-        else:
-            detail = "No SNMP community was found, but SNMPv3 users cannot be confirmed from running-config. Capture 'show snmp user'; provide the output as audit/evidence/<device>.show-snmp-user.txt."
-        return result("SNMP_SECURITY", "MANUAL_REVIEW", detail)
-
-    users = parse_snmp_user_output(show_snmp_user_output)
-    if not users:
-        return result(
-            "SNMP_SECURITY",
-            "MANUAL_REVIEW",
-            "The supplied 'show snmp user' output contained no recognizable user records; verify the command output and IOS release.",
-        )
-
-    failures = []
-    reviews = []
-    for user in users:
-        username = user["username"]
-        auth = (user.get("authentication_protocol") or "").strip().casefold()
-        privacy = (user.get("privacy_protocol") or "").strip().casefold()
-
-        if not auth or not privacy:
-            reviews.append(f"{username}: authentication/privacy protocol fields are missing")
-            continue
-        if auth in {"none", "no authentication", "not configured"}:
-            failures.append(f"{username}: no SNMPv3 authentication protocol is active")
-            continue
-        if privacy in {"none", "no privacy", "not configured"}:
-            failures.append(f"{username}: no SNMPv3 privacy protocol is active")
-            continue
-        if not auth.startswith("sha"):
-            failures.append(f"{username}: authentication protocol '{auth}' is not an accepted SHA-family protocol")
-            continue
-        if not privacy.startswith("aes"):
-            failures.append(f"{username}: privacy protocol '{privacy}' is not an accepted AES-family protocol")
-            continue
-
-    if failures:
-        return result(
-            "SNMP_SECURITY",
-            "FAIL",
-            "; ".join(failures + reviews),
-        )
-    if reviews:
-        return result("SNMP_SECURITY", "MANUAL_REVIEW", "; ".join(reviews))
-
-    return result(
-        "SNMP_SECURITY",
-        "PASS",
-        f"'show snmp user' confirms {len(users)} user(s) with SHA-family authentication and AES-family privacy (authPriv).",
-    )
-
-
-def load_snmp_user_output(device: str, evidence_dir: Path | None = None) -> str | None:
-    """Read optional output captured from the live 'show snmp user' command."""
-    folder = evidence_dir or (ROOT / "audit" / "evidence")
-    path = folder / f"{device}.show-snmp-user.txt"
-    if not path.is_file():
-        return None
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-
-def audit_http_management(config: dict) -> dict:
-    lines = [line.lower() for line in config["global"]]
-
-    http_enabled = "ip http server" in lines
-    https_enabled = "ip http secure-server" in lines
-
-    if http_enabled:
-        detail = (
-            "Plain HTTP management server is enabled. "
-            "HTTPS availability does not disable HTTP. "
-            "Confirm whether HTTP is required and disable it if unnecessary."
-        )
-        return result("HTTP_MANAGEMENT", "FAIL", detail)
-
-    if https_enabled:
-        return result(
-            "HTTP_MANAGEMENT",
-            "PASS",
-            "Plain HTTP is not enabled in the saved configuration; HTTPS is configured. TLS settings need separate verification.",
-        )
-
-    return result(
-        "HTTP_MANAGEMENT",
-        "PASS",
-        "Neither HTTP nor HTTPS management server is explicitly enabled.",
-    )
-
-
-def audit_logging(config: dict) -> dict:
-    lines = [line.lower() for line in config["all"]]
-
-    remote_syslog = any(
-        line.startswith("logging host ")
-        for line in lines
-    )
-
-    buffered_logging = any(
-        line.startswith("logging buffered")
-        for line in lines
-    )
-
-    if remote_syslog:
-        return result(
-            "LOGGING",
-            "PASS",
-            "A remote syslog host is configured.",
-        )
-
-    if buffered_logging:
-        return result(
-            "LOGGING",
-            "MANUAL_REVIEW",
-            "Local buffered logging is configured, but no remote syslog host was detected.",
-        )
-
-    return result(
-        "LOGGING",
-        "MANUAL_REVIEW",
-        "No buffered logging or remote syslog host was detected.",
-    )
-
-
-def audit_acl(config: dict) -> dict:
-    all_lines = [line.lower() for line in config["all"]]
-
-    acl_defined = any(
-        line.startswith("ip access-list ")
-        or re.match(r"^access-list\s+\d+", line)
-        for line in all_lines
-    )
-
-    acl_applied = any(
-        line.startswith("ip access-group ")
-        or line.startswith("access-class ")
-        for line in all_lines
-    )
-
-    if acl_defined and acl_applied:
-        return result(
-            "ACL_POLICY",
-            "PASS",
-            "ACL definitions and at least one application point were detected. Rule correctness requires detailed review.",
-        )
-
-    if acl_defined:
-        return result(
-            "ACL_POLICY",
-            "MANUAL_REVIEW",
-            "ACL definitions exist, but their application to interfaces or VTY lines was not confirmed.",
-        )
-
-    return result(
-        "ACL_POLICY",
-        "MANUAL_REVIEW",
-        "No ACL definitions were detected. Confirm whether access filtering is required by the network policy.",
-    )
-
+        data = yaml.safe_load(policy_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as error:
+        raise ValueError(f"Unable to load policy file: {policy_path}") from error
+    audit_policy = data.get("audit", {})
+    if not isinstance(audit_policy, dict):
+        raise ValueError("The audit policy section must be a YAML mapping.")
+    return audit_policy
 
 def overall_status(results: list[dict]) -> str:
     statuses = {item["status"] for item in results}
 
+    if not statuses or statuses == {"NOT_APPLICABLE"}:
+        return "NOT_APPLICABLE"
     if "FAIL" in statuses:
         return "FAIL"
-
-    if "MANUAL_REVIEW" in statuses:
+    if statuses.intersection({"MANUAL_REVIEW", "UNKNOWN", "UNSUPPORTED"}):
         return "MANUAL_REVIEW"
+    if statuses.issubset({"PASS", "NOT_APPLICABLE"}):
+        return "PASS"
 
-    if statuses == {"NOT_APPLICABLE"}:
-        return "NOT_APPLICABLE"
-
-    return "PASS"
+    # Unknown future status values must never be silently treated as PASS.
+    return "MANUAL_REVIEW"
 
 
-def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
+def audit_device(
+    path: Path,
+    snmp_evidence_dir: Path | None = None,
+    policy: dict | None = None,
+    device_roles: dict[str, str] | None = None,
+) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     config = parse_ios_config(text)
+    aaa_context = build_aaa_context(config)
     evidence = load_device_evidence(path.stem)
     snmp_user_output = load_snmp_user_output(path.stem, snmp_evidence_dir)
+    device_role = (
+        device_roles.get(path.stem)
+        if device_roles is not None
+        else load_device_role(path.stem)
+    )
 
     results = [
         audit_ssh_version(config),
-        *audit_vty(config),
-        audit_line_authentication(config, "con"),
-        audit_line_authentication(config, "aux"),
-        audit_local_users(config),
-        audit_aaa_configuration(config),
+        *audit_vty(config, policy, aaa_context),
+        audit_line_authentication(config, "con", aaa_context),
+        audit_line_authentication(config, "aux", aaa_context),
+        audit_local_users(config, policy),
+        audit_aaa_configuration(config, aaa_context),
         audit_enable_secret(config),
-        audit_management_vlan(config, path.stem, evidence),
-        audit_trunks(config),
-        audit_snmp(config, snmp_user_output),
+        audit_management_vlan(
+            config, path.stem, evidence, policy, device_role=device_role
+        ),
+        audit_trunks(config, policy),
+        audit_snmp(config, snmp_user_output, policy),
         audit_http_management(config),
         audit_logging(config),
         audit_acl(config),
@@ -1000,6 +128,7 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
 
     return {
         "device": path.stem,
+        "device_role": device_role,
         "source_file": str(path.relative_to(ROOT)),
         "audited_at": datetime.now(timezone.utc).isoformat(),
         "audit_type": (
@@ -1021,6 +150,7 @@ def audit_device(path: Path, snmp_evidence_dir: Path | None = None) -> dict:
         "overall_status": overall_status(results),
         "checks": results,
     }
+
 
 def write_private(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1079,12 +209,24 @@ def main() -> int:
         help="Directory containing .cfg files.",
     )
     parser.add_argument(
+        "--policy",
+        type=Path,
+        default=POLICY_FILE,
+        help="Shared YAML policy file.",
+    )
+    parser.add_argument(
         "--snmp-user-output-dir",
         type=Path,
         default=ROOT / "audit" / "evidence",
         help="Directory containing <device>.show-snmp-user.txt files captured from live devices.",
     )
     args = parser.parse_args()
+
+    try:
+        audit_policy = load_audit_policy(args.policy)
+    except ValueError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
 
     input_dir = args.input_dir.resolve()
 
@@ -1102,10 +244,17 @@ def main() -> int:
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     all_reports = []
+    device_roles = load_device_roles()
+    snmp_evidence_dir = args.snmp_user_output_dir.resolve()
 
     for config_file in files:
         try:
-            report = audit_device(config_file, args.snmp_user_output_dir.resolve())
+            report = audit_device(
+                config_file,
+                snmp_evidence_dir,
+                audit_policy,
+                device_roles=device_roles,
+            )
             all_reports.append(report)
 
             md_path = REPORT_DIR / f"{report['device']}-{timestamp}.md"

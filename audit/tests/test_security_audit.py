@@ -10,6 +10,7 @@ from audit.security_audit import (
     audit_vty,
     overall_status,
     parse_ios_config,
+    parse_vlan_list,
 )
 
 
@@ -22,6 +23,17 @@ def load_config(name: str) -> dict:
 
 def load_text(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+class IOSParserTests(unittest.TestCase):
+    def test_vlan_list_expands_ranges_and_removes_duplicates(self):
+        self.assertEqual(parse_vlan_list("10-12,12,99"), {10, 11, 12, 99})
+
+    def test_vlan_list_rejects_out_of_range_values(self):
+        self.assertIsNone(parse_vlan_list("10,4095"))
+
+    def test_vlan_list_rejects_malformed_ranges(self):
+        self.assertIsNone(parse_vlan_list("20-10"))
 
 
 class SnmpAuditTests(unittest.TestCase):

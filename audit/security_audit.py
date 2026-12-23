@@ -868,7 +868,7 @@ def audit_snmp(config: dict, show_snmp_user_output: str | None = None, policy: d
         )
 
     if show_snmp_user_output and re.search(
-        r"%?\\s*SNMP agent not enabled\\b",
+        r"%?\s*SNMP agent not enabled\b",
         show_snmp_user_output,
         re.IGNORECASE,
     ):

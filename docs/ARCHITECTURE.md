@@ -21,10 +21,12 @@ NCA-R doit permettre de sauvegarder les configurations Cisco, montrer les change
 | Collection ansible.netcommon | Plugin network_cli sur SSH |
 | Python / NCA-R | Orchestration, intégrité SHA-256, état des backups, audit et rapports |
 | Git local privé | Historique des configurations |
-| FastAPI / Jinja2 | API et interface de consultation |
+| FastAPI / Jinja2 | API et interface de consultation ; main.py assemble des routeurs séparés par domaine dans nca_platform/api/routers/ |
 | GNS3 | Laboratoire et topologie facultatifs |
 
 Aucune base de données, Redis, microservice, Ansible Automation Platform, framework SSH Python ou prise en charge multi-vendeur n’est nécessaire.
+
+FastAPI est organisé par domaines : System/Dashboard, Topology, Devices, Configuration, Backups, Security Audit et Assurance. Les chemins HTTP existants sont conservés ; les routeurs partagent les templates et le contrôle same-origin via nca_platform/api/dependencies.py.
 
 ## 3. Flux fonctionnel
 

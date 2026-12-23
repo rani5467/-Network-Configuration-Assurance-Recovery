@@ -1,26 +1,46 @@
 <aside class="nca-sidebar">
-  <div class="nca-brand">
-    <div class="nca-brand-icon">N</div>
-    <div><strong>NCA-R</strong><span>NETWORK ASSURANCE</span></div>
+  <a class="nca-brand" href="/" aria-label="NCA-R overview">
+    <span class="nca-brand-mark">N</span>
+    <span class="nca-brand-copy"><strong>NCA-R</strong><small>NETWORK OPERATIONS</small></span>
+  </a>
+
+  <div class="sidebar-context">
+    <span class="context-dot"></span>
+    <span><strong>LAB NETWORK</strong><small>Debian control node</small></span>
   </div>
 
-  <div class="nca-nav-label">WORKSPACE</div>
-  <nav class="nca-nav">
-    <a class="nca-nav-link {% if active_page == 'overview' %}active{% endif %}" href="/">◈ Overview</a>
-    <a class="nca-nav-link {% if active_page == 'topology' %}active{% endif %}" href="/topology">⌘ Network Topology</a>
-    <a class="nca-nav-link {% if active_page == 'devices' %}active{% endif %}" href="/devices">▦ Devices</a>
+  <nav class="nca-nav" aria-label="Primary navigation">
+    <span class="nav-section-label">WORKSPACE</span>
+    <a class="nca-nav-link {% if active_page == 'overview' %}active{% endif %}" href="/">
+      <span class="nav-icon">OV</span><span>Overview</span>
+    </a>
+    <a class="nca-nav-link {% if active_page == 'devices' %}active{% endif %}" href="/devices">
+      <span class="nav-icon">DV</span><span>Device inventory</span>
+    </a>
+    <a class="nca-nav-link {% if active_page == 'topology' %}active{% endif %}" href="/topology">
+      <span class="nav-icon">TP</span><span>Topology</span>
+    </a>
+
+    <span class="nav-section-label">CONFIGURATION</span>
+    <a class="nca-nav-link {% if active_page == 'backups' %}active{% endif %}" href="/backups">
+      <span class="nav-icon">BK</span><span>Backups &amp; history</span>
+    </a>
+    <a class="nca-nav-link {% if active_page == 'assurance' %}active{% endif %}" href="/assurance">
+      <span class="nav-icon">AU</span><span>Assurance</span>
+    </a>
+    <a class="nca-nav-link {% if active_page == 'reports' %}active{% endif %}" href="/assurance#run-history">
+      <span class="nav-icon">RP</span><span>Validation history</span>
+    </a>
+
+    <span class="nav-section-label">RECOVERY</span>
+    <span class="nca-nav-link planned" aria-disabled="true" title="Recovery workflow is not enabled yet">
+      <span class="nav-icon">RC</span><span>Recovery assistant</span><small>Planned</small>
+    </span>
   </nav>
 
-  <div class="nca-nav-label">CONFIGURATION MANAGEMENT</div>
-  <nav class="nca-nav">
-    <a class="nca-nav-link {% if active_page == 'backups' %}active{% endif %}" href="/backups">◷ Backups</a>
-    <a class="nca-nav-link {% if active_page == 'assurance' %}active{% endif %}" href="/assurance">⌁ Assurance</a>
-    <span class="nca-nav-link planned">▤ Reports <small>Planned</small></span>
-    <span class="nca-nav-link planned">⟳ Recovery <small>Planned</small></span>
-  </nav>
-
-  <div class="nca-sidebar-bottom">
-    <span class="nca-server-indicator"></span>
-    <div><strong>Local Lab</strong><span>Debian 12 · NCA-R v0.1</span></div>
+  <div class="sidebar-bottom">
+    <span class="server-status-dot"></span>
+    <span><strong>Control node online</strong><small>NCA-R v0.1 · Local lab</small></span>
+    <a href="/api/docs" title="API documentation" aria-label="API documentation">API</a>
   </div>
 </aside>

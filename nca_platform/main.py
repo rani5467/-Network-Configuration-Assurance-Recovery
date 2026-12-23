@@ -389,6 +389,43 @@ async def backups_page(request: Request):
     )
 
 
+
+@app.get("/api/security-audit", tags=["Security Audit"])
+def security_audit_latest():
+    from nca_platform.services.security_audit import get_latest_security_audit
+
+    try:
+        report = get_latest_security_audit()
+        return {"available": report is not None, "report": report}
+    except (RuntimeError, OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read security audit reports.",
+        ) from error
+
+
+@app.get("/api/security-audit/history", tags=["Security Audit"])
+def security_audit_history(limit: int = Query(20, ge=1, le=100)):
+    from nca_platform.services.security_audit import list_security_audit_runs
+
+    try:
+        return list_security_audit_runs(limit=limit)
+    except (RuntimeError, OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read security audit history.",
+        ) from error
+
+
+@app.get("/security-audit", response_class=HTMLResponse, tags=["Security Audit"])
+async def security_audit_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="security_audit.html",
+        context={},
+    )
+
+
 @app.get("/api/assurance", tags=["Configuration Assurance"])
 def assurance_latest():
     from nca_platform.services.assurance import get_latest_assurance_report

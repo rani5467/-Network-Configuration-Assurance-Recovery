@@ -128,7 +128,7 @@ def _mark_interrupted(runs: list[dict]) -> None:
             })
 
 
-def start_backup_run(devices: list[str] | None, vault_password: str) -> dict:
+def start_backup_run(devices: list[str] | None, vault_password: str) -> tuple[dict, list[str]]:
     selected = _normalise_devices(devices)
     if not isinstance(vault_password, str) or not vault_password:
         raise ValueError("An Ansible Vault password is required.")

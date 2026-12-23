@@ -74,7 +74,16 @@ Le contrôleur Ansible collecte show snmp user et le Backup Manager dépose la p
 |---|---|
 | nca_platform/services/inventory.py | Combine Intent, résultats d’audit, topologie facultative et état des backups |
 | nca_platform/services/dashboard.py | Prépare les indicateurs et derniers rapports de conformité |
-| nca_platform/main.py | Assemble FastAPI, endpoints et pages de consultation |
+| nca_platform/main.py | Crée l’application FastAPI, monte les ressources statiques et assemble les routeurs |
+| nca_platform/api/dependencies.py | Partage les templates, chemins de la plateforme et contrôle same-origin des opérations locales |
+| nca_platform/api/routers/system.py | Health, Dashboard et découverte GNS3 |
+| nca_platform/api/routers/topology.py | API de topologie et page Topology |
+| nca_platform/api/routers/devices.py | Inventaire et détails des appareils |
+| nca_platform/api/routers/configuration.py | API d’historique et de comparaison des configurations |
+| nca_platform/api/routers/backups.py | Démarrage et suivi des opérations Backup, et page Backups |
+| nca_platform/api/routers/security_audit.py | API et page Security Audit |
+| nca_platform/api/routers/assurance.py | API et page Configuration Assurance |
+| tests/test_api_routes.py | Vérifie que les routes HTTP publiques restent présentes dans OpenAPI |
 | nca_platform/templates/backups.html | Page d’historique local et de comparaison |
 | nca_platform/static/js/backups.js | Charge l’état, la fraîcheur et l’historique des sauvegardes |
 | nca_platform/templates/ | Pages de consultation |

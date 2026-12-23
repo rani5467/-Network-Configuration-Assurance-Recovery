@@ -137,7 +137,7 @@ La fraîcheur est une propriété séparée : un backup SUCCESS peut être STALE
 
 ## 9. Audit et conformité
 
-Security Audit reçoit automatiquement les configurations et les sorties show snmp user de l’exécution Ansible courante. Le moteur d’audit reste un moteur hors ligne et ne se connecte pas directement aux appareils.
+Security Audit reçoit automatiquement les configurations et les sorties show snmp user de l’exécution Ansible courante. Le point d’entrée audit/security_audit.py orchestre le contrôle et génère les rapports ; les règles sont séparées dans audit/rules/access.py, identity.py, network.py et services.py. Le moteur d’audit reste hors ligne et ne se connecte pas directement aux appareils.
 
 SNMPv3 s’appuie sur la sortie séparée show snmp user. Sans preuve présente ou interprétable, le contrôle retourne MANUAL_REVIEW. Si la sortie confirme que l’agent SNMP est désactivé, la politique décide entre NOT_APPLICABLE et FAIL.
 

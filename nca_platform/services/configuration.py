@@ -3,22 +3,15 @@ import json
 import re
 import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
-
-from validation.sources.local_git import (
-    DEFAULT_REPO,
-    LocalGitSource,
-    LocalGitError,
-    device_config_path,
+from nca_platform.services.project_config import (
+    ProjectConfigError,
+    get_project_paths,
+    load_device_mapping,
+    load_security_policy,
 )
+from validation.sources.local_git import device_config_path
 
 
-ROOT = Path(__file__).resolve().parents[2]
-MAPPING_FILE = ROOT / "nca_platform" / "config" / "device_mapping.local.json"
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
-GIT_REPO = DEFAULT_REPO
-STATE_FILE = ROOT / "data" / "backup-state.json"
-POLICY_FILE = ROOT / "config" / "policy.yml"
 DEVICE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
@@ -31,12 +24,14 @@ class DeviceNotManagedError(ValueError):
 
 
 def _git(*args, check=True):
-    if not GIT_REPO.is_dir() or not (GIT_REPO / ".git").exists():
+    git_repo = get_project_paths().config_history
+
+    if not git_repo.is_dir() or not (git_repo / ".git").exists():
         raise ConfigurationError("Local configuration history is not initialized.")
 
     try:
         result = subprocess.run(
-            ["git", "-C", str(GIT_REPO), *args],
+            ["git", "-C", str(git_repo), *args],
             capture_output=True,
             text=True,
             check=False,
@@ -51,15 +46,12 @@ def _git(*args, check=True):
 
 
 def _load_mapping():
-    if not MAPPING_FILE.is_file():
-        raise ConfigurationError("Local device mapping unavailable.")
     try:
-        mapping = json.loads(MAPPING_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise ConfigurationError("Invalid local device mapping.") from error
-    if not isinstance(mapping, dict) or not isinstance(mapping.get("devices"), list):
-        raise ConfigurationError("Invalid local device mapping structure.")
-    return mapping
+        return load_device_mapping()
+    except ProjectConfigError as error:
+        raise ConfigurationError(
+            "Local device mapping unavailable or invalid."
+        ) from error
 
 
 def _resolve_device(device_id):
@@ -79,10 +71,12 @@ def _resolve_device(device_id):
 
 
 def _read_state():
-    if not STATE_FILE.is_file():
+    state_file = get_project_paths().backup_state
+
+    if not state_file.is_file():
         return {}
     try:
-        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        data = json.loads(state_file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ConfigurationError("Local backup state is invalid.") from error
     return data.get("devices", {}) if isinstance(data, dict) else {}
@@ -90,10 +84,12 @@ def _read_state():
 
 def _stale_after_minutes():
     try:
-        import yaml
-        policy = yaml.safe_load(POLICY_FILE.read_text(encoding="utf-8")) or {}
-        return int(policy.get("backup", {}).get("stale_after_minutes", 90))
-    except (OSError, ValueError, TypeError, ImportError):
+        policy = load_security_policy()
+        backup_policy = policy.get("backup", {})
+        if not isinstance(backup_policy, dict):
+            return 90
+        return int(backup_policy.get("stale_after_minutes", 90))
+    except (ProjectConfigError, ValueError, TypeError):
         return 90
 
 
@@ -139,7 +135,8 @@ def get_configuration_history(device_id, limit=20):
     state = _read_state().get(device, {})
     relative_path = device_config_path(device)
 
-    if not GIT_REPO.is_dir() or not (GIT_REPO / ".git").exists():
+    git_repo = get_project_paths().config_history
+    if not git_repo.is_dir() or not (git_repo / ".git").exists():
         return {
             "device_id": device_id,
             "inventory_hostname": device,
@@ -249,7 +246,8 @@ def load_configuration_inventory():
         })
 
     repository_revision = None
-    if GIT_REPO.is_dir() and (GIT_REPO / ".git").exists():
+    git_repo = get_project_paths().config_history
+    if git_repo.is_dir() and (git_repo / ".git").exists():
         result = _git("rev-parse", "--verify", "HEAD", check=False)
         if result.returncode == 0:
             repository_revision = result.stdout.strip()

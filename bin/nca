@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve the real path, even when called through ~/.local/bin/nca
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+
+PYTHON="$ROOT/.venv/bin/python"
+
+if [[ ! -x "$PYTHON" ]]; then
+    echo "NCA-R: application virtualenv not found at $PYTHON" >&2
+    exit 2
+fi
+
+export PATH="$HOME/.venvs/nca-r-ansible/bin:$PATH"
+export ANSIBLE_CONFIG="${ANSIBLE_CONFIG:-$ROOT/ansible/ansible.cfg}"
+
+cd "$ROOT"
+exec "$PYTHON" -m nca_platform.cli "$@"

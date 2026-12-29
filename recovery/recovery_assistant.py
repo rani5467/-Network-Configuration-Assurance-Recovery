@@ -38,15 +38,19 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def resolve_project_file(value: str) -> Path:
-    """Allow input files only from inside the project directory."""
+def resolve_project_file(
+    value: str,
+    project_root: Path = PROJECT_ROOT,
+) -> Path:
+    """Allow input files only from inside the selected project."""
 
-    path = (PROJECT_ROOT / value).resolve()
+    project_root = Path(project_root).expanduser().resolve()
+    path = (project_root / value).resolve()
 
     try:
-        path.relative_to(PROJECT_ROOT)
+        path.relative_to(project_root)
     except ValueError:
-        raise ValueError("Input file must be inside the project directory.")
+        raise ValueError("Input file must be inside the selected project.")
 
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {value}")
@@ -72,6 +76,7 @@ def build_recovery_plan(
     added_lines: int,
     removed_lines: int,
     diff_filename: str,
+    project_root: Path = PROJECT_ROOT,
 ) -> str:
 
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -87,8 +92,8 @@ def build_recovery_plan(
 
 ## 2. Configuration Sources
 
-- Historical baseline: `{baseline_path.relative_to(PROJECT_ROOT)}`
-- Current configuration: `{current_path.relative_to(PROJECT_ROOT)}`
+- Historical baseline: `{baseline_path.relative_to(project_root)}`
+- Current configuration: `{current_path.relative_to(project_root)}`
 - Baseline SHA-256: `{baseline_hash}`
 - Current SHA-256: `{current_hash}`
 
@@ -130,16 +135,27 @@ def main() -> int:
     parser.add_argument("--device", required=True)
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--current", required=True)
+    parser.add_argument(
+        "--project-dir",
+        type=Path,
+        default=PROJECT_ROOT,
+        help="Selected project directory.",
+    )
 
     args = parser.parse_args()
+    project_root = args.project_dir.expanduser().resolve()
+
+    if not project_root.is_dir():
+        print("ERROR: Project directory does not exist.", file=sys.stderr)
+        return 2
 
     if not DEVICE_PATTERN.fullmatch(args.device):
         print("ERROR: Invalid device name.", file=sys.stderr)
         return 2
 
     try:
-        baseline_path = resolve_project_file(args.baseline)
-        current_path = resolve_project_file(args.current)
+        baseline_path = resolve_project_file(args.baseline, project_root)
+        current_path = resolve_project_file(args.current, project_root)
 
         baseline_text = baseline_path.read_text(encoding="utf-8")
         current_text = current_path.read_text(encoding="utf-8")
@@ -171,15 +187,28 @@ def main() -> int:
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-        diff_path = PROJECT_ROOT / "recovery" / (
+        # Preserve the historical layout for Project 01.
+        # New projects store recovery artifacts inside their own data directory.
+        if project_root == PROJECT_ROOT.resolve():
+            recovery_dir = project_root / "recovery"
+            reports_dir = project_root / "reports"
+        else:
+            recovery_dir = (
+                project_root / "data" / "operations" / "recovery"
+            )
+            reports_dir = (
+                project_root / "data" / "reports" / "recovery"
+            )
+
+        diff_path = recovery_dir / (
             f"{args.device}-rollback-{timestamp}.diff"
         )
 
-        report_path = PROJECT_ROOT / "reports" / (
+        report_path = reports_dir / (
             f"{args.device}-recovery-plan-{timestamp}.md"
         )
 
-        json_path = PROJECT_ROOT / "reports" / (
+        json_path = reports_dir / (
             f"{args.device}-recovery-plan-{timestamp}.json"
         )
 
@@ -195,7 +224,8 @@ def main() -> int:
             current_hash=current_hash,
             added_lines=lines_to_add,
             removed_lines=lines_to_remove,
-            diff_filename=str(diff_path.relative_to(PROJECT_ROOT)),
+            diff_filename=str(diff_path.relative_to(project_root)),
+            project_root=project_root,
         )
 
         write_private_file(report_path, report)
@@ -203,14 +233,14 @@ def main() -> int:
         metadata = {
             "device": args.device,
             "generated_at": datetime.now(timezone.utc).isoformat(),
-            "baseline": str(baseline_path.relative_to(PROJECT_ROOT)),
-            "current": str(current_path.relative_to(PROJECT_ROOT)),
+            "baseline": str(baseline_path.relative_to(project_root)),
+            "current": str(current_path.relative_to(project_root)),
             "baseline_sha256": baseline_hash,
             "current_sha256": current_hash,
             "lines_to_add": lines_to_add,
             "lines_to_remove": lines_to_remove,
-            "diff_file": str(diff_path.relative_to(PROJECT_ROOT)),
-            "report_file": str(report_path.relative_to(PROJECT_ROOT)),
+            "diff_file": str(diff_path.relative_to(project_root)),
+            "report_file": str(report_path.relative_to(project_root)),
             "approval_status": "NOT_APPROVED",
             "execution_status": "NOT_EXECUTED",
             "automatic_deployment": False,
@@ -226,9 +256,9 @@ def main() -> int:
         print(f"Device: {args.device}")
         print(f"Changes to add: {lines_to_add}")
         print(f"Changes to remove: {lines_to_remove}")
-        print(f"Diff: {diff_path.relative_to(PROJECT_ROOT)}")
-        print(f"Report: {report_path.relative_to(PROJECT_ROOT)}")
-        print(f"JSON: {json_path.relative_to(PROJECT_ROOT)}")
+        print(f"Diff: {diff_path.relative_to(project_root)}")
+        print(f"Report: {report_path.relative_to(project_root)}")
+        print(f"JSON: {json_path.relative_to(project_root)}")
         print("Approval: NOT APPROVED")
         print("Deployment: NOT EXECUTED")
 

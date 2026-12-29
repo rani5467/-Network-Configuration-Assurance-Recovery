@@ -1,17 +1,16 @@
-import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 from nca_platform.services.configuration import (
     load_configuration_inventory,
 )
 from nca_platform.services.dashboard import load_latest_report
 from nca_platform.services.topology_view import load_topology_view
+from nca_platform.services.project_config import (
+    load_device_mapping,
+    load_network_intent,
+)
 
 
-ROOT = Path(__file__).resolve().parents[2]
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
-MAPPING_FILE = ROOT / "nca_platform" / "config" / "device_mapping.local.json"
 
 SAFE_RESULT_FIELDS = (
     "rule",
@@ -30,8 +29,8 @@ SAFE_RESULT_FIELDS = (
 
 
 def load_inventory_data(topology=None):
-    intent = json.loads(INTENT_FILE.read_text(encoding="utf-8"))
-    mapping = json.loads(MAPPING_FILE.read_text(encoding="utf-8"))
+    intent = load_network_intent()
+    mapping = load_device_mapping()
 
     if topology is None:
         topology = load_topology_view()

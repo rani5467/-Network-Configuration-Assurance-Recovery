@@ -15,10 +15,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-OPERATIONS_DIR = ROOT / "data" / "operations"
-RUNS_FILE = OPERATIONS_DIR / "backup-runs.json"
-MAPPING_FILE = ROOT / "nca_platform" / "config" / "device_mapping.local.json"
+from nca_platform.services.project_config import (
+    get_project_paths,
+    load_device_mapping,
+)
+
 DEVICE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 RUN_ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
 MAX_RUNS = 30
@@ -34,16 +35,19 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def _ensure_dir() -> None:
-    OPERATIONS_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(OPERATIONS_DIR, 0o700)
+def _ensure_dir() -> Path:
+    operations_dir = get_project_paths().operations_dir
+    operations_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(operations_dir, 0o700)
+    return operations_dir
 
 
 def _read_runs() -> list[dict]:
-    if not RUNS_FILE.exists():
+    runs_file = get_project_paths().operations_dir / "backup-runs.json"
+    if not runs_file.exists():
         return []
     try:
-        payload = json.loads(RUNS_FILE.read_text(encoding="utf-8"))
+        payload = json.loads(runs_file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise RuntimeError("Backup operation history is unreadable.") from error
     if not isinstance(payload, dict) or not isinstance(payload.get("runs"), list):
@@ -52,8 +56,9 @@ def _read_runs() -> list[dict]:
 
 
 def _write_runs(runs: list[dict]) -> None:
-    _ensure_dir()
-    temporary = OPERATIONS_DIR / f".backup-runs-{uuid.uuid4().hex}.tmp"
+    operations_dir = _ensure_dir()
+    runs_file = operations_dir / "backup-runs.json"
+    temporary = operations_dir / f".backup-runs-{uuid.uuid4().hex}.tmp"
     data = {"schema_version": 1, "updated_at": _utc_now(), "runs": runs[:MAX_RUNS]}
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -62,8 +67,8 @@ def _write_runs(runs: list[dict]) -> None:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, RUNS_FILE)
-        os.chmod(RUNS_FILE, 0o600)
+        os.replace(temporary, runs_file)
+        os.chmod(runs_file, 0o600)
     finally:
         try:
             temporary.unlink()
@@ -88,12 +93,8 @@ def _normalise_devices(devices: list[str] | None) -> list[str]:
 def _resolve_inventory_hosts(device_ids: list[str]) -> list[str]:
     if not device_ids:
         return []
-    if not MAPPING_FILE.is_file():
-        raise RuntimeError("The private NCA-R device mapping is not available.")
-    try:
-        mapping = json.loads(MAPPING_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise RuntimeError("The private NCA-R device mapping is invalid.") from error
+
+    mapping = load_device_mapping()
 
     name_by_id = {}
     for item in mapping.get("devices", []):
@@ -130,6 +131,11 @@ def _mark_interrupted(runs: list[dict]) -> None:
 
 def start_backup_run(devices: list[str] | None, vault_password: str) -> tuple[dict, list[str]]:
     selected = _normalise_devices(devices)
+    if not selected:
+        raise ValueError(
+            "Select at least one device before starting a backup."
+        )
+
     if not isinstance(vault_password, str) or not vault_password:
         raise ValueError("An Ansible Vault password is required.")
     if len(vault_password) > 2048 or "\n" in vault_password or "\r" in vault_password or "\x00" in vault_password:
@@ -195,8 +201,11 @@ def execute_backup_run(run_id: str, devices: list[str], resolved_hosts: list[str
     _update_run(run_id, status="RUNNING", started_at=_utc_now(), error=None)
     temporary_dir = None
     try:
-        _ensure_dir()
-        temporary_dir = Path(tempfile.mkdtemp(prefix="vault-", dir=OPERATIONS_DIR))
+        project_paths = get_project_paths()
+        operations_dir = _ensure_dir()
+        temporary_dir = Path(
+            tempfile.mkdtemp(prefix="vault-", dir=operations_dir)
+        )
         os.chmod(temporary_dir, 0o700)
         vault_file = temporary_dir / "password"
         descriptor = os.open(vault_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -208,7 +217,12 @@ def execute_backup_run(run_id: str, devices: list[str], resolved_hosts: list[str
         from scripts.backup import run_backup
 
         result = run_backup(
-            limit=",".join(resolved_hosts) if resolved_hosts else None,
+            inventory=project_paths.ansible_inventory,
+            playbook=project_paths.ansible_playbook,
+            policy_path=project_paths.config.policy,
+            data_dir=project_paths.data_dir,
+            audit_report_dir=project_paths.audit_reports_dir,
+            limit=",".join(resolved_hosts),
             vault_password_file=vault_file,
             run_audit=True,
         )

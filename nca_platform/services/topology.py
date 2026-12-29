@@ -1,13 +1,8 @@
-import json
-from pathlib import Path
-
-
-ROOT = Path(__file__).resolve().parents[2]
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
+from nca_platform.services.project_config import load_network_intent
 
 
 def load_topology():
-    intent = json.loads(INTENT_FILE.read_text())
+    intent = load_network_intent()
 
     nodes = {}
 

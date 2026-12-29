@@ -1,15 +1,16 @@
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 from audit.security_audit import parse_ios_config
 from validation.sources.local_git import LocalGitSource
+from nca_platform.services.project_config import (
+    get_project_paths,
+    load_network_intent,
+)
 from validation.rules.net_004_trunk_mode import validate_net_004
 from validation.rules.net_005_trunk_allowed_vlans import validate_net_005
 from validation.rules.net_006_native_vlan import validate_net_006
 
-
-ROOT = Path(__file__).resolve().parents[2]
 
 RULES = {
     "NET-004": validate_net_004,
@@ -19,10 +20,9 @@ RULES = {
 
 
 def run_validation():
-    intent_path = ROOT / "intent" / "network_intent.json"
-    report_dir = ROOT / "validation" / "reports"
-
-    intent = json.loads(intent_path.read_text())
+    project_paths = get_project_paths()
+    intent = load_network_intent()
+    report_dir = project_paths.validation_reports_dir
     scope = intent["validation"]["scope"]
 
     targets = {}
@@ -42,7 +42,7 @@ def run_validation():
 
     devices = sorted({item["device"] for item in targets.values()})
 
-    source = LocalGitSource()
+    source = LocalGitSource(repo=project_paths.config_history)
     snapshot = source.load_snapshot(devices)
     revision = snapshot["revision"]
 
@@ -95,7 +95,11 @@ def run_validation():
 
     report = {
         "schema_version": "1.1",
-        "project": "NCA-R",
+        "project": (
+            intent.get("project", {}).get("name", "NCA-R")
+            if isinstance(intent.get("project"), dict)
+            else intent.get("project") or "NCA-R"
+        ),
         "rules": list(RULES.keys()),
         "generated_at": now.isoformat(),
         "source": {

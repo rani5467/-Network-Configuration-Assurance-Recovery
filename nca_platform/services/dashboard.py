@@ -1,15 +1,13 @@
 import json
-from pathlib import Path
 
 from nca_platform.services.configuration import (
     ConfigurationError,
     load_configuration_inventory,
 )
+from nca_platform.services.project_config import load_network_intent
+from nca_platform.services.project_config import get_project_paths
 
 
-ROOT = Path(__file__).resolve().parents[2]
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
-REPORT_DIR = ROOT / "validation" / "reports"
 
 STATUSES = (
     "PASS",
@@ -22,8 +20,13 @@ STATUSES = (
 
 
 def load_latest_report():
+    report_dir = get_project_paths().validation_reports_dir
+
+    if not report_dir.is_dir():
+        return None, None
+
     reports = sorted(
-        REPORT_DIR.glob("NCA-R_validation_*.json"),
+        report_dir.glob("NCA-R_validation_*.json"),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -38,7 +41,7 @@ def load_latest_report():
 
 
 def load_dashboard_data():
-    intent = json.loads(INTENT_FILE.read_text())
+    intent = load_network_intent()
     report_path, report = load_latest_report()
 
     try:

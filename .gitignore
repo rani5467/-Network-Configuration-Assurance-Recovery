@@ -75,3 +75,6 @@ logs/
 
 # Private backup runtime data (local Git repository, snapshots and evidence)
 /data/
+
+# Local encrypted Ansible Vault
+/ansible/inventory/group_vars/cisco_ios/vault.yml

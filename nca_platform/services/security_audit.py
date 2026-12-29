@@ -5,9 +5,8 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
+from nca_platform.services.project_config import get_project_paths
 
-ROOT = Path(__file__).resolve().parents[2]
-REPORT_DIR = ROOT / "audit" / "reports"
 SUMMARY_PATTERN = re.compile(r"^audit-summary-(\d{8}T\d{6}Z)\.json$")
 DEVICE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 VALID_STATUSES = {"PASS", "FAIL", "MANUAL_REVIEW", "NOT_APPLICABLE"}
@@ -87,11 +86,12 @@ def _parse_summary(path: Path) -> dict | None:
 def list_security_audit_runs(limit: int = 20) -> dict:
     if not 1 <= limit <= 100:
         raise ValueError("Audit history limit must be between 1 and 100.")
-    if not REPORT_DIR.is_dir():
+    report_dir = get_project_paths().audit_reports_dir
+    if not report_dir.is_dir():
         return {"total": 0, "runs": []}
 
     candidates = sorted(
-        REPORT_DIR.glob("audit-summary-*.json"),
+        report_dir.glob("audit-summary-*.json"),
         key=lambda item: item.name,
         reverse=True,
     )

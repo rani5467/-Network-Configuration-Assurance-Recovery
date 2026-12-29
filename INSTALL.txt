@@ -1,0 +1,118 @@
+NCA-R — INSTALLATION ET GUIDE CLI
+=================================
+
+1. PREREQUIS
+
+- Debian ou Linux.
+- Python 3.11 pour l'application.
+- Python 3.13 pour l'environnement Ansible.
+- Git.
+- Ansible Core et les collections Cisco.
+- Equipements Cisco IOS et acces SSH pour les sauvegardes reelles.
+
+2. INSTALLATION
+
+    git clone https://github.com/rani5467/-Network-Configuration-Assurance-Recovery.git nca-r
+    cd nca-r
+
+Environnement Python de l'application :
+
+    python3.11 -m venv .venv
+    .venv/bin/python -m pip install --upgrade pip
+    .venv/bin/python -m pip install -r requirements.txt
+
+Environnement Ansible :
+
+    python3.13 -m venv ~/.venvs/nca-r-ansible
+    ~/.venvs/nca-r-ansible/bin/python -m pip install --upgrade pip
+    ~/.venvs/nca-r-ansible/bin/python -m pip install ansible-core==2.22.1
+    ~/.venvs/nca-r-ansible/bin/ansible-galaxy collection install -r ansible/requirements.yml
+
+Installer le lanceur :
+
+    chmod +x bin/nca
+    mkdir -p ~/.local/bin
+    ln -sfn "$PWD/bin/nca" ~/.local/bin/nca
+    hash -r
+
+Verifier :
+
+    nca --version
+    nca --help
+    nca project --help
+
+3. GESTION DES PROJETS
+
+    nca project list
+    nca project current
+    nca project create "Second Cisco Lab"
+    nca project create "Second Cisco Lab" --path ~/labs/second-cisco-lab
+    nca project use second-cisco-lab
+
+La creation genere un modele Cisco IOS independant. Elle ne copie
+pas les equipements, adresses IP ou identifiants du projet existant.
+Elle ne change pas automatiquement le projet actif.
+
+Le projet historique project-01 conserve son organisation et ses donnees.
+
+Registre par defaut :
+
+    ~/.config/nca-r/projects.json
+
+Variables optionnelles :
+
+    NCA_R_PROJECTS_FILE
+        Personnalise le chemin du registre.
+
+    NCA_R_PROJECT_CONFIG_DIR
+        Force un repertoire de configuration et reste prioritaire
+        sur la selection du registre.
+
+Configurer le Network Intent, le mapping, la policy et l'inventaire
+avant toute sauvegarde reelle.
+
+4. COMMANDES OPERATIONNELLES
+
+    nca -b
+        Sauvegarder tous les equipements de l'inventaire actif.
+
+    nca -b R1
+        Sauvegarder un equipement specifique.
+
+    nca -s
+        Executer l'audit de securite sur les configurations sauvegardees.
+
+    nca -c
+        Executer les controles NET-004, NET-005 et NET-006.
+
+    nca -d R1
+        Afficher le statut et l'historique Git de R1.
+
+    nca -d R1 --from-commit SHA --to-commit SHA
+        Comparer deux versions de configuration.
+
+    nca -r R1 --baseline PATH --current PATH
+        Preparer un plan de recuperation soumis a validation humaine.
+
+    nca -R -F
+        Generer les rapports consolides JSON, HTML et PDF.
+
+5. COMPORTEMENT IMPORTANT
+
+- nca -b effectue une collecte reelle avec Ansible.
+- nca -s et nca -c utilisent les dernieres configurations sauvegardees.
+- Executer nca -b avant les controles lorsqu'une collecte recente est requise.
+- nca -R -F ne lance PAS une nouvelle sauvegarde.
+- Le Recovery Assistant ne deploie pas automatiquement de configuration.
+- Le mot de passe Vault est saisi de maniere masquee s'il n'est pas fourni
+  par fichier. Le fichier temporaire est supprime apres execution.
+- Les historiques Git de configuration restent locaux et prives.
+
+6. SECURITE ET COMPATIBILITE
+
+Ne jamais publier les fichiers Vault, mots de passe, inventaires actifs,
+configurations confidentielles, mappings prives ou preuves sensibles.
+
+La gestion multi-projet actuelle et les regles de conformite ciblent
+Cisco IOS. Les autres constructeurs necessitent des adaptateurs,
+parseurs et regles specifiques.

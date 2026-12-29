@@ -21,6 +21,7 @@ DEFAULT_INVENTORY = ROOT / "ansible" / "inventory" / "lab.yml"
 DEFAULT_PLAYBOOK = ROOT / "ansible" / "playbooks" / "backup.yml"
 DEFAULT_POLICY = ROOT / "config" / "policy.yml"
 DEFAULT_DATA_DIR = ROOT / "data"
+DEFAULT_AUDIT_REPORT_DIR = ROOT / "audit" / "reports"
 DEVICE_PATTERN = __import__("re").compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
@@ -234,6 +235,7 @@ def run_backup(
     playbook: Path = DEFAULT_PLAYBOOK,
     policy_path: Path = DEFAULT_POLICY,
     data_dir: Path = DEFAULT_DATA_DIR,
+    audit_report_dir: Path = DEFAULT_AUDIT_REPORT_DIR,
     limit: str | None = None,
     vault_password_file: Path | None = None,
     run_audit: bool = True,
@@ -245,6 +247,7 @@ def run_backup(
     playbook = Path(playbook).expanduser().resolve()
     policy_path = Path(policy_path).expanduser().resolve()
     data_dir = Path(data_dir).expanduser().resolve()
+    audit_report_dir = Path(audit_report_dir).expanduser().resolve()
     vault_password_file = (
         Path(vault_password_file).expanduser().resolve()
         if vault_password_file else None
@@ -385,6 +388,7 @@ def run_backup(
             "--input-dir", str(staging_dir),
             "--snmp-user-output-dir", str(staging_dir),
             "--policy", str(policy_path),
+            "--report-dir", str(audit_report_dir),
         ]
         audit_result = _run(audit_command, timeout=180, runner=runner)
         audit_return_code = audit_result.returncode

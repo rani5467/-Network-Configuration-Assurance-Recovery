@@ -1,12 +1,10 @@
 import json
 import re
-from pathlib import Path
 
 from validation.engine.validator import run_validation
+from nca_platform.services.project_config import get_project_paths
 
 
-ROOT = Path(__file__).resolve().parents[2]
-REPORT_DIR = ROOT / "validation" / "reports"
 REPORT_PATTERN = "NCA-R_validation_*.json"
 
 
@@ -39,11 +37,12 @@ def list_assurance_reports(limit=30):
     if not 1 <= limit <= 100:
         raise ValueError("Report limit must be between 1 and 100.")
 
+    report_dir = get_project_paths().validation_reports_dir
     files = sorted(
-        REPORT_DIR.glob(REPORT_PATTERN),
+        report_dir.glob(REPORT_PATTERN),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
-    )
+    ) if report_dir.is_dir() else []
 
     reports = []
     for path in files[:limit]:
@@ -67,9 +66,10 @@ def get_assurance_report(report_id):
     ):
         raise ValueError("Invalid report identifier.")
 
-    path = REPORT_DIR / report_id
+    report_dir = get_project_paths().validation_reports_dir
+    path = report_dir / report_id
 
-    if not path.is_file() or path.parent.resolve() != REPORT_DIR.resolve():
+    if not path.is_file() or path.parent.resolve() != report_dir.resolve():
         return None
 
     data = _read_report(path)

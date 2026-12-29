@@ -176,6 +176,32 @@ Les rapports JSON, Markdown et les informations de révision permettent de conse
 
 FastAPI expose certaines opérations. Les pages Jinja2, CSS et JavaScript sont des vues de consultation et d’interaction. Elles facilitent la démonstration mais ne constituent pas le cœur scientifique et technique du mémoire.
 
+
+### 5.8 Gestion multi-projet
+
+NCA-R permet de gérer plusieurs laboratoires Cisco IOS indépendants.
+Chaque projet possède son propre Intent, mapping, inventaire, politique,
+historique Git, état de sauvegarde, preuves et rapports.
+
+Commandes : `nca project list`, `nca project current`,
+`nca project create "Second Cisco Lab"` et
+`nca project use second-cisco-lab`.
+
+La création génère un modèle Cisco IOS vide, sans copier les équipements,
+adresses IP ou identifiants du projet existant. Le chemin par défaut est
+`~/nca-projects/<project-id>` ; `--path` permet de le personnaliser.
+
+La création ne sélectionne pas automatiquement le nouveau projet.
+Le projet historique `project-01` conserve son organisation et ses données.
+Le registre local se trouve par défaut dans `~/.config/nca-r/projects.json`.
+
+La variable `NCA_R_PROJECTS_FILE` permet de personnaliser le registre.
+`NCA_R_PROJECT_CONFIG_DIR`, si définie, reste prioritaire.
+
+Le modèle doit être configuré avant toute sauvegarde réelle. Le support
+multi-projet actuel cible Cisco IOS ; les autres constructeurs nécessitent
+des adaptateurs spécifiques.
+
 ## 6. Automatisations réellement présentes
 
 Le terme « automatisé » doit être associé à un mécanisme précis et à son déclencheur.
@@ -311,7 +337,7 @@ L’interface est une couche de présentation. Elle ne remplace ni Ansible ni le
 | FastAPI / Uvicorn | API et exécution de l’application de consultation |
 | Jinja2 / HTML / CSS / JavaScript | Interface secondaire |
 | Ansible Core 2.22.1 | Exécution du playbook sur le contrôleur |
-| cisco.ios 12.0.0 / ansible.netcommon 8.8.0 | Modules Cisco IOS et connexion network_cli |
+| cisco.ios 12.0.0 / ansible.netcommon 8.8.1 | Modules Cisco IOS et connexion network_cli |
 | Git | Historique local privé des configurations |
 | GNS3 API | Informations de topologie du laboratoire |
 | JSON | Network Intent, mapping et rapports structurés |
@@ -322,20 +348,41 @@ Le fichier `requirements.txt` contient FastAPI, Uvicorn, Jinja2 et PyYAML. Ansib
 
 ### 9.1 Installer NCA-R
 
-~~~bash
-git clone https://github.com/rani5467/-Network-Configuration-Assurance-Recovery.git nca-r
-cd nca-r
+Cloner le dépôt :
 
-python3 -m venv .venv
-source .venv/bin/activate
+    git clone https://github.com/rani5467/-Network-Configuration-Assurance-Recovery.git nca-r
+    cd nca-r
 
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+Installer l'environnement Python de l'application (Python 3.11) :
 
-cp intent/network_intent.example.json intent/network_intent.json
-~~~
+    python3.11 -m venv .venv
+    .venv/bin/python -m pip install --upgrade pip
+    .venv/bin/python -m pip install -r requirements.txt
 
-Adapter le fichier local Network Intent au laboratoire, l’inventaire Ansible `ansible/inventory/lab.yml`, le fichier Vault chiffré et le mapping GNS3 local. Les valeurs réelles ne doivent jamais être publiées.
+Installer l'environnement Ansible de contrôle (Python 3.13) :
+
+    python3.13 -m venv ~/.venvs/nca-r-ansible
+    ~/.venvs/nca-r-ansible/bin/python -m pip install --upgrade pip
+    ~/.venvs/nca-r-ansible/bin/python -m pip install ansible-core==2.22.1
+    ~/.venvs/nca-r-ansible/bin/ansible-galaxy collection install -r ansible/requirements.yml
+
+Installer le lanceur CLI :
+
+    chmod +x bin/nca
+    mkdir -p ~/.local/bin
+    ln -sfn "$PWD/bin/nca" ~/.local/bin/nca
+
+Vérifier :
+
+    nca --version
+    nca --help
+    nca project --help
+
+Préparer ensuite le Network Intent, le mapping local, l'inventaire
+Ansible et les variables Vault du laboratoire. L'inventaire exemple
+se trouve dans ansible/inventory/lab.example.yml.
+
+Ne jamais publier les fichiers actifs ou les identifiants réels.
 
 ### 9.2 Exécuter la validation de conformité
 
@@ -344,7 +391,7 @@ source .venv/bin/activate
 python -m validation.engine.validator
 ~~~
 
-Préconditions : Intent local présent, mapping cohérent, inventaire Ansible/Vault valide, accès SSH opérationnel et dépôt Git local initialisé par le Backup Manager.
+Préconditions : Network Intent local valide, dépôt Git local du projet initialisé et snapshots des équipements visés disponibles. La validation lit les configurations sauvegardées ; elle ne nécessite pas de connexion SSH en direct ni d'inventaire Ansible au moment de l'exécution.
 
 ### 9.3 Exécuter l’audit de sécurité
 
@@ -380,16 +427,45 @@ Les détails et le plan de rédaction sont dans [docs/METHODOLOGIE_MEMOIRE.md](d
 
 ## 11. Scénario de démonstration recommandé
 
-1. Présenter le laboratoire et l’inventaire des équipements ciblés.
-2. Vérifier la connectivité réelle vers chaque équipement.
-3. Exécuter `python scripts/backup.py`, vérifier les statuts par appareil et montrer un commit Git local.
-4. Présenter le Network Intent qui définit les paramètres attendus.
-5. Exécuter la validation NET-004/005/006 et expliquer les résultats PASS, FAIL ou MANUAL_REVIEW.
-6. Exécuter l’audit de sécurité sur une configuration IOS de test et expliquer les contrôles.
-7. Comparer deux versions et vérifier que les valeurs sensibles sont masquées.
-8. Simuler un remplacement ou un retour à une version de référence avec le Recovery Assistant.
-9. Expliquer la revue humaine, les limites et les mesures de sécurité.
-10. Utiliser l’interface Web seulement comme support de visualisation des traitements.
+La démonstration doit utiliser le laboratoire Cisco de test et des données
+expurgées. Les accès SSH et le Vault doivent être préparés avant le tournage.
+
+1. Présenter NCA-R :
+   `nca --version` et `nca --help`.
+
+2. Présenter les projets :
+   `nca project list` et `nca project current`.
+
+3. Montrer une sauvegarde réelle :
+   `nca -b`.
+   Présenter les statuts par équipement et l'historique Git local.
+
+4. Consulter l'historique :
+   `nca -d R1`.
+   Expliquer les versions et les dates de sauvegarde.
+
+5. Exécuter les contrôles :
+   `nca -s` pour l'audit de sécurité et `nca -c` pour la conformité.
+   Expliquer les résultats et les règles NET-004, NET-005 et NET-006.
+
+6. Générer les rapports :
+   `nca -R -F`.
+   Présenter les sorties JSON, HTML et PDF. Cette commande ne lance pas
+   une nouvelle sauvegarde.
+
+7. Montrer la gestion multi-projet :
+   `nca project create "Second Cisco Lab"`,
+   `nca project list`,
+   `nca project use second-cisco-lab`,
+   `nca project current`,
+   puis `nca project use project-01`.
+   Le nouveau modèle doit être configuré avant toute collecte réelle.
+
+8. Conclure sur l'architecture Ansible, Python et Git, l'isolation des
+   projets, les limites et les évolutions possibles.
+
+Ne jamais afficher les mots de passe, fichiers Vault, configurations
+confidentielles, inventaires réels ou preuves SNMP sensibles.
 
 ## 12. Limites techniques et travaux à compléter
 
@@ -399,13 +475,14 @@ Les limites suivantes doivent être prises en compte dans le mémoire et avant u
 - La planification périodique systemd et les tests sur les trois équipements réels restent à réaliser.
 - La politique VLAN de l’audit utilise actuellement une constante qui diffère de la liste de l’exemple Network Intent ; cette divergence doit être harmonisée avant de comparer les deux résultats comme une politique unique.
 - Les règles NET-004/005/006 ne couvrent qu’un sous-ensemble des paramètres réseau.
+- La gestion multi-projet actuelle cible Cisco IOS. Le support d'autres constructeurs nécessite des parseurs, règles et adaptateurs dédiés.
 - L’audit de sécurité est ciblé et ne remplace pas un audit exhaustif.
 - Le diff masque plusieurs motifs connus mais doit être testé sur davantage de syntaxes de configuration.
 - Le Recovery Assistant prépare un plan ; il ne restaure pas automatiquement l’équipement.
 - La topologie GNS3 représente le laboratoire et non nécessairement un état opérationnel réel.
-- Aucun fichier de test unitaire réel n’a été recensé dans validation/tests/ ; des tests reproductibles doivent être ajoutés.
+- Les tests automatisés sont répartis entre tests/ et audit/tests/. Les suites vérifiées pour cette version comprennent 44 tests principaux et 8 tests d'audit de sécurité, tous réussis.
 - Node.js n’était pas installé lors de la synchronisation du serveur ; la vérification syntaxique des scripts JavaScript reste à réaliser.
-- L’intégration Ansible, Netmiko, Paramiko ou NAPALM n’est pas confirmée dans l’environnement actuel et ne doit pas être annoncée comme déjà implémentée.
+- La collecte des configurations Cisco IOS est implémentée avec Ansible. Netmiko, Paramiko et NAPALM ne font pas partie du chemin de collecte actuellement documenté.
 
 ## 13. Sécurité et périmètre d’utilisation
 
@@ -415,10 +492,28 @@ Toute restauration réelle nécessite l’identification de l’équipement, la 
 
 ## 14. État de publication
 
-La synchronisation des 23 fichiers source du serveur a été publiée dans la branche :
+Cette version candidate intègre :
 
-- Branche : sync/nca-r-server-source-20261222
-- Commit source : 61e9b04
-- Pull Request : [PR #1 — synchronisation du code NCA-R](https://github.com/rani5467/-Network-Configuration-Assurance-Recovery/pull/1)
+- La sauvegarde automatisée des configurations Cisco IOS.
+- L'historisation Git locale et la comparaison des versions.
+- L'audit de sécurité et les contrôles de conformité.
+- L'assistance à la récupération.
+- Les rapports JSON, HTML et PDF.
+- La gestion de plusieurs projets Cisco IOS indépendants.
+- L'isolation des historiques, preuves, inventaires et rapports.
 
-Le Pull Request est destiné à la revue avant fusion. La branche main n’est pas modifiée tant que la PR n’est pas fusionnée.
+### Résultats des tests
+
+- Tests principaux : 44 réussis.
+- Tests d'audit de sécurité : 8 réussis.
+- Total : 52 tests réussis, sans échec.
+
+La publication de cette révision sur GitHub reste à effectuer après
+la revue du code et des fichiers à inclure.
+
+Les dépôts Git locaux de configurations, fichiers Vault, inventaires
+actifs, mappings privés, preuves et rapports opérationnels restent
+exclus de la publication.
+
+La gestion multi-projet actuelle cible Cisco IOS. Les autres
+constructeurs nécessitent des adaptateurs spécifiques.

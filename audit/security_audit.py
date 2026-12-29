@@ -1119,6 +1119,12 @@ def main() -> int:
         default=ROOT / "audit" / "evidence",
         help="Directory containing <device>.show-snmp-user.txt files captured from live devices.",
     )
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        default=REPORT_DIR,
+        help="Directory where audit reports are stored.",
+    )
     args = parser.parse_args()
 
     try:
@@ -1139,7 +1145,8 @@ def main() -> int:
         print(f"ERROR: No .cfg files found in {input_dir}", file=sys.stderr)
         return 1
 
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    report_dir = args.report_dir.expanduser().resolve()
+    report_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     all_reports = []
@@ -1149,8 +1156,8 @@ def main() -> int:
             report = audit_device(config_file, args.snmp_user_output_dir.resolve(), audit_policy)
             all_reports.append(report)
 
-            md_path = REPORT_DIR / f"{report['device']}-{timestamp}.md"
-            json_path = REPORT_DIR / f"{report['device']}-{timestamp}.json"
+            md_path = report_dir / f"{report['device']}-{timestamp}.md"
+            json_path = report_dir / f"{report['device']}-{timestamp}.json"
 
             write_private(md_path, markdown_report(report))
             write_private(
@@ -1167,14 +1174,14 @@ def main() -> int:
                     f"{check['rule']}"
                 )
 
-            print(f"Markdown: {md_path.relative_to(ROOT)}")
-            print(f"JSON:     {json_path.relative_to(ROOT)}")
+            print(f"Markdown: {md_path}")
+            print(f"JSON:     {json_path}")
 
         except OSError as error:
             print(f"ERROR reading {config_file.name}: {error}", file=sys.stderr)
             return 1
 
-    summary_path = REPORT_DIR / f"audit-summary-{timestamp}.json"
+    summary_path = report_dir / f"audit-summary-{timestamp}.json"
     write_private(
         summary_path,
         json.dumps(all_reports, indent=2) + "\n",
@@ -1182,7 +1189,7 @@ def main() -> int:
 
     print("\nAUDIT COMPLETED")
     print(f"Devices audited: {len(all_reports)}")
-    print(f"Summary: {summary_path.relative_to(ROOT)}")
+    print(f"Summary: {summary_path}")
     print("No device configuration was modified.")
 
     return 0

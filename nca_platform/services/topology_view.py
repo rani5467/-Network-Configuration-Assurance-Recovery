@@ -1,20 +1,17 @@
-import json
-from pathlib import Path
-
 from nca_platform.services.gns3_service import get_project_topology
 from nca_platform.services.topology_reconciliation import (
     load_link_reconciliation,
 )
 from nca_platform.services.configuration import load_configuration_inventory
-
-ROOT = Path(__file__).resolve().parents[2]
-INTENT = ROOT / "intent/network_intent.json"
-MAPPING = ROOT / "nca_platform/config/device_mapping.local.json"
+from nca_platform.services.project_config import (
+    load_device_mapping,
+    load_network_intent,
+)
 
 
 def load_topology_view():
-    intent = json.loads(INTENT.read_text())
-    mapping = json.loads(MAPPING.read_text())
+    intent = load_network_intent()
+    mapping = load_device_mapping()
 
     topology = get_project_topology(mapping["gns3_project"]["id"])
     reconciliation = load_link_reconciliation(topology=topology)

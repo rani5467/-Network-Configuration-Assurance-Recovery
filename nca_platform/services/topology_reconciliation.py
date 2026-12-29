@@ -1,14 +1,9 @@
-import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 from nca_platform.services.gns3_service import get_project_topology
-
-
-ROOT = Path(__file__).resolve().parents[2]
-INTENT_FILE = ROOT / "intent" / "network_intent.json"
-MAPPING_FILE = (
-    ROOT / "nca_platform" / "config" / "device_mapping.local.json"
+from nca_platform.services.project_config import (
+    load_device_mapping,
+    load_network_intent,
 )
 
 
@@ -146,16 +141,8 @@ def build_link_reconciliation(intent, mapping, topology):
 
 
 def load_link_reconciliation(topology=None):
-    if not INTENT_FILE.exists():
-        raise FileNotFoundError(f"Intent file not found: {INTENT_FILE}")
-
-    if not MAPPING_FILE.exists():
-        raise FileNotFoundError(
-            f"Local device mapping not found: {MAPPING_FILE}"
-        )
-
-    intent = json.loads(INTENT_FILE.read_text())
-    mapping = json.loads(MAPPING_FILE.read_text())
+    intent = load_network_intent()
+    mapping = load_device_mapping()
 
     if topology is None:
         project_id = mapping["gns3_project"]["id"]
